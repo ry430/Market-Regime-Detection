@@ -124,8 +124,7 @@ A different question from the other three: instead of classifying each day into 
 </tr>
 </table>
 
-> [!IMPORTANT]
-> **A subtle, easy-to-get-wrong point, documented here because it cost real debugging time:** under a *constant* hazard rate, P(run length = 0 | data) is provably equal to the hazard rate at **every** time step, regardless of the data — a direct algebraic consequence of the recursion (growth and changepoint terms share the same normalizer). Naively thresholding that quantity is therefore always-on or always-off. `BOCPD` instead reports P(run length ≤ a small window), which aggregates hypotheses whose *relative* posterior weight genuinely does depend on the data. Full derivation, plus a second related fix (the default prior must be scaled to the data — a generic "uninformative" prior silently defeats detection), is in `models/bayesian_changepoint.py`'s module docstring.
+> **Important — a subtle, easy-to-get-wrong point, documented here because it cost real debugging time:** under a *constant* hazard rate, P(run length = 0 | data) is provably equal to the hazard rate at **every** time step, regardless of the data — a direct algebraic consequence of the recursion (growth and changepoint terms share the same normalizer). Naively thresholding that quantity is therefore always-on or always-off. `BOCPD` instead reports P(run length ≤ a small window), which aggregates hypotheses whose *relative* posterior weight genuinely does depend on the data. Full derivation, plus a second related fix (the default prior must be scaled to the data — a generic "uninformative" prior silently defeats detection), is in `models/bayesian_changepoint.py`'s module docstring.
 
 ## Architecture
 
