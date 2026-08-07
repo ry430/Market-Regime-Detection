@@ -7,3 +7,7 @@ plotly>=6.0
 numpy>=1.26
 pandas>=2.2
 pytest>=8.0
+
+# Only needed to regenerate the charts in README.md (docs/generate_readme_visuals.py).
+# Not a runtime dependency of the pipeline, models, labeling, evaluation, or dashboard.
+matplotlib>=3.8

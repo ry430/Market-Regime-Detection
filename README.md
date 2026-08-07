@@ -1,26 +1,44 @@
-# Market Regime Detection System
+<div align="center">
 
-A Python system that detects and classifies market regimes — **bull, bear,
-high-volatility, and sideways** — using four complementary techniques:
-**Hidden Markov Models, Gaussian Mixture Models, K-Means clustering, and
-Bayesian Online Change Point Detection (BOCPD)**. Results are presented in
-an interactive Streamlit dashboard showing regime probabilities over time.
+# Market Regime Detection
+
+**Four statistical lenses on the same market history — Hidden Markov Models, Gaussian Mixture Models, K-Means, and Bayesian Online Change Point Detection — compared honestly, not averaged into one answer.**
+
+![Python](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
+![hmmlearn](https://img.shields.io/badge/hmmlearn-0.3-444444)
+![scikit--learn](https://img.shields.io/badge/scikit--learn-1.8-F7931E?logo=scikitlearn&logoColor=white)
+![Streamlit](https://img.shields.io/badge/streamlit-1.60-FF4B4B?logo=streamlit&logoColor=white)
+![tests](https://img.shields.io/badge/tests-36%20passing-2E7D46)
+
+</div>
+
+<br>
+
+![Price chart shaded by HMM-detected regime, with BOCPD changepoints marked](docs/images/hero_price_regimes.png)
+
+<sub>Synthetic demo data (see [About the demo data](#about-the-demo-data)) — background shading is the HMM's regime call at each day, dotted lines are BOCPD-flagged changepoints. Every chart in this README is generated straight from this codebase; regenerate them anytime with `python docs/generate_readme_visuals.py`.</sub>
+
+## Contents
+
+- [Scope — read this first](#scope--read-this-first)
+- [Quickstart](#quickstart)
+- [Results at a glance](#results-at-a-glance)
+- [The four methods](#the-four-methods)
+- [Architecture](#architecture)
+- [Labeling rule](#labeling-rule-used-66)
+- [Configuration](#configuration)
+- [Testing](#testing)
+- [Known limitations](#known-limitations--pitfalls)
+- [Possible extensions](#possible-extensions-not-implemented--out-of-scope-for-this-build)
+- [References](#references)
 
 ## Scope — read this first
 
 **This is explicitly not:**
-- A trading signal generator to use without further validation — regime
-  labels are descriptive/exploratory, not a proven predictive edge.
-- A claim that any one method is "the correct" classification — the four
-  methods are different lenses on the same phenomenon, meant to be
-  **compared**, not resolved into a single ground truth. They disagree with
-  each other in this codebase's own demo output (see below), and that's
-  the point, not a bug.
-- Real-time/production-grade — a research and analysis tool over
-  historical data, meant to be refit periodically, not a live streaming
-  system.
-- The only valid definition of "bull"/"bear"/etc. — the labeling rule
-  (§ Labeling rule, below) is a reasonable default, not the sole correct one.
+- A trading signal generator to use without further validation — regime labels are descriptive/exploratory, not a proven predictive edge.
+- A claim that any one method is "the correct" classification — the four methods are different lenses on the same phenomenon, meant to be **compared**, not resolved into a single ground truth. They disagree with each other in this codebase's own demo output below, and that's the point, not a bug.
+- Real-time/production-grade — a research and analysis tool over historical data, meant to be refit periodically, not a live streaming system.
+- The only valid definition of "bull"/"bear"/etc. — the [labeling rule](#labeling-rule-used-66) is a reasonable default, not the sole correct one.
 
 ## Quickstart
 
@@ -41,38 +59,73 @@ pytest tests/ -v
 streamlit run dashboard/app.py
 ```
 
-## About the demo data
+### About the demo data
 
-This project was built in a sandboxed environment with no network access to
-a real market-data provider, so `examples/generate_synthetic_data.py`
-generates synthetic OHLCV data with **known, embedded regime segments**
-(`data/synthetic_*.csv` — deliberately named so they're never mistaken for
-real tickers). `data/loader.py` is fully data-source-agnostic: point the
-dashboard's "OHLCV CSV path" or `load_ohlcv()` at any real OHLCV CSV (same
-5 columns: timestamp/date, open, high, low, close, volume) to analyze real
-data — nothing elsewhere in the codebase assumes synthetic input.
+This project was built in a sandboxed environment with no network access to a real market-data provider, so `examples/generate_synthetic_data.py` generates synthetic OHLCV data with **known, embedded regime segments** (`data/synthetic_*.csv` — deliberately named so they're never mistaken for real tickers). `data/loader.py` is fully data-source-agnostic: point the dashboard's "OHLCV CSV path" or `load_ohlcv()` at any real OHLCV CSV (same 5 columns: timestamp/date, open, high, low, close, volume) to analyze real data — nothing elsewhere in the codebase assumes synthetic input.
 
-The synthetic generator also writes a `true_regime` ground-truth column,
-used only by `examples/run_regime_detection_demo.py` as a bonus sanity
-check (`data/loader.py` never reads it — real data won't have it). On the
-default dataset that check currently reports roughly:
+The synthetic generator also writes a `true_regime` ground-truth column, used only by `examples/run_regime_detection_demo.py` and `docs/generate_readme_visuals.py` as a bonus sanity check (`data/loader.py` never reads it — real data won't have it).
 
-| Model | Accuracy vs. synthetic ground truth |
-|---|---|
-| HMM | ~80% |
-| GMM | ~70% |
-| K-Means | ~45% |
+## Results at a glance
 
-This spread is itself informative, not a bug to chase to 100%: `bear` and
-`high_volatility` recover cleanly across all three models (65–93%), while
-`bull` vs. `sideways` is intrinsically the hardest distinction this
-feature set can make — a single day's log return is mostly noise relative
-to a modest drift edge, and the spec's feature set (§5/§6.1) uses raw daily
-returns, not a smoothed momentum feature. K-Means lags HMM/GMM because it
-minimizes Euclidean distance under an implicit equal-variance assumption,
-which fits poorly when the high-volatility regime's spread is genuinely
-much larger than the others' — a real, expected limitation of K-Means for
-this kind of data, not a tuning miss (see § Known limitations).
+Three classifiers, fit on the **same** feature matrix, the **same** day. They don't converge on the same picture:
+
+![HMM, GMM, and K-Means regime calls on the same price series, stacked for comparison](docs/images/cross_model_comparison.png)
+
+HMM's blocks are clean because it has a transition structure biasing it toward staying put; GMM is noisier because it doesn't; K-Means is noisiest of all because it clusters on Euclidean distance under an implicit equal-variance assumption that fits this data poorly (see [Known limitations](#known-limitations--pitfalls)). Quantified against each other and against the synthetic ground truth:
+
+![Bar chart of accuracy vs. synthetic ground truth, and a heatmap of pairwise Adjusted Rand Index between models](docs/images/model_comparison.png)
+
+| | vs. ground truth | reads as |
+|---|---|---|
+| **HMM** | ~82% | Best overall — temporal persistence resolves ambiguous single days by borrowing context from neighbors. |
+| **GMM** | ~70% | Genuine soft-clustering posteriors, but no memory — more label churn than HMM by construction. |
+| **K-Means** | ~46% | Hard clusters only; struggles most where volatility genuinely differs a lot across regimes. |
+
+`bear` and `high_volatility` recover cleanly across all three models (65–93% each); `bull` vs. `sideways` is the hardest distinction any of them can make — a single day's log return is mostly noise relative to a modest drift edge, and the feature set here (spec §5/§6.1) uses raw daily returns, not a smoothed momentum signal. That's a property of the problem, not a bug to chase away with a better fit — see [Possible extensions](#possible-extensions-not-implemented--out-of-scope-for-this-build).
+
+## The four methods
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Hidden Markov Model** — `hmmlearn.hmm.GaussianHMM`
+
+Models regimes as a first-order Markov chain with Gaussian emissions. Explicitly temporal: today's regime probability depends on yesterday's, giving output natural persistence. hmmlearn doesn't restart automatically the way sklearn does, so `HMMRegimeModel` runs several random restarts internally and keeps the best log-likelihood.
+
+**Gaussian Mixture Model** — `sklearn.mixture.GaussianMixture`
+
+Models the *unconditional* distribution as a mixture of Gaussians — no transition structure, so probabilities can flicker between adjacent days even when nothing really changed. Expected property difference from HMM, not a bug.
+
+</td>
+<td width="50%" valign="top">
+
+![HMM's stacked regime probability is sticky and confident; GMM's flickers day to day](docs/images/probability_persistence.png)
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**K-Means** — `sklearn.cluster.KMeans`
+
+Hard clustering only, no native probabilities. `predict_proba()` derives a heuristic (softmax over negative distance-to-centroid) — **not** a calibrated probability the way GMM's or HMM's are. Every `RegimeModel` exposes `probabilities_are_calibrated` so callers can check this programmatically.
+
+**Bayesian Online Change Point Detection**
+
+A different question from the other three: instead of classifying each day into one of *k* persistent types, it asks *when* the data-generating distribution changed. No dominant maintained PyPI package exists for this, so it's implemented directly from Adams & MacKay (2007).
+
+</td>
+<td width="50%" valign="top">
+
+![BOCPD run-length sawtooth plot and changepoint probability signal](docs/images/bocpd_mechanism.png)
+
+</td>
+</tr>
+</table>
+
+> [!IMPORTANT]
+> **A subtle, easy-to-get-wrong point, documented here because it cost real debugging time:** under a *constant* hazard rate, P(run length = 0 | data) is provably equal to the hazard rate at **every** time step, regardless of the data — a direct algebraic consequence of the recursion (growth and changepoint terms share the same normalizer). Naively thresholding that quantity is therefore always-on or always-off. `BOCPD` instead reports P(run length ≤ a small window), which aggregates hypotheses whose *relative* posterior weight genuinely does depend on the data. Full derivation, plus a second related fix (the default prior must be scaled to the data — a generic "uninformative" prior silently defeats detection), is in `models/bayesian_changepoint.py`'s module docstring.
 
 ## Architecture
 
@@ -96,7 +149,10 @@ regime_detection/
 │   └── agreement.py               # cross-model ARI/NMI + BOCPD-vs-model timing checks
 ├── dashboard/
 │   └── app.py                     # Streamlit app (see Quickstart)
-├── tests/                         # see "Testing" below
+├── docs/
+│   ├── generate_readme_visuals.py # regenerates every chart in this README from live fits
+│   └── images/
+├── tests/                         # see Testing
 ├── examples/
 │   ├── generate_synthetic_data.py
 │   └── run_regime_detection_demo.py
@@ -104,7 +160,8 @@ regime_detection/
 └── README.md
 ```
 
-### Data flow
+<details>
+<summary><strong>Data flow diagram</strong></summary>
 
 ```mermaid
 flowchart LR
@@ -121,75 +178,33 @@ flowchart LR
     G --> I[Interactive Dashboard]
     H --> I
 ```
+</details>
 
-## Running the project
+<details>
+<summary><strong>Running the project — import path notes</strong></summary>
+<br>
 
-Every entry point (`dashboard/app.py`, `examples/*.py`) inserts the project
-root onto `sys.path` at the top of the file, and `conftest.py` does the same
-for `pytest`. This means every module uses simple, flat, top-level-package
-imports (`from data.loader import load_ohlcv`, `from models.hmm_model import
-HMMRegimeModel`, etc.) rather than a `regime_detection.` namespace prefix,
-and nothing needs an editable `pip install` to run. Run all commands from
-inside this directory (the one containing this README).
-
-## The four methods, briefly
-
-- **HMM** (`hmmlearn.hmm.GaussianHMM`) — models regimes as a first-order
-  Markov chain with Gaussian emissions. Explicitly temporal: today's regime
-  probability depends on yesterday's, giving HMM output natural
-  persistence — the probability curve should look "sticky," not flickering.
-  hmmlearn doesn't restart automatically the way sklearn does, so
-  `HMMRegimeModel` runs several random restarts internally and keeps the
-  best log-likelihood.
-- **GMM** (`sklearn.mixture.GaussianMixture`) — models the *unconditional*
-  distribution as a mixture of Gaussians; no transition structure, so
-  probabilities can flicker between adjacent time steps even when nothing
-  really changed. That's an expected property difference from HMM, not a
-  bug.
-- **K-Means** (`sklearn.cluster.KMeans`) — hard clustering only, no native
-  probabilities. `predict_proba()` derives a heuristic (softmax over
-  negative distance-to-centroid) — **not** a calibrated probability the way
-  GMM's or HMM's are. Every `RegimeModel` exposes
-  `probabilities_are_calibrated` so callers can check this programmatically;
-  the dashboard labels K-Means's probability chart accordingly.
-- **BOCPD** — a different question from the other three: instead of
-  classifying each time step into one of k persistent regime types, it asks
-  *when* the data-generating distribution changed, via an online posterior
-  over "steps since the last changepoint." No single dominant maintained
-  PyPI package exists for this, so it's implemented directly here from
-  Adams & MacKay (2007), using a Normal-Gamma conjugate prior and a
-  constant hazard function. **Implementation note, because it's a subtle,
-  easy-to-get-wrong point:** under a *constant* hazard, P(run length = 0 |
-  data) is provably equal to the hazard rate at *every* time step,
-  regardless of the data (it's a direct algebraic consequence of the
-  recursion). Naively thresholding that quantity is therefore always-on or
-  always-off. `BOCPD` instead reports P(run length ≤ a small window), which
-  aggregates hypotheses whose *relative* posterior weight genuinely does
-  depend on the data — see the extended note in
-  `models/bayesian_changepoint.py`'s module docstring for the full
-  derivation and a second, related fix (default prior scale).
+Every entry point (`dashboard/app.py`, `examples/*.py`, `docs/generate_readme_visuals.py`) inserts the project root onto `sys.path` at the top of the file, and `conftest.py` does the same for `pytest`. This means every module uses simple, flat, top-level-package imports (`from data.loader import load_ohlcv`, `from models.hmm_model import HMMRegimeModel`, etc.) rather than a `regime_detection.` namespace prefix, and nothing needs an editable `pip install` to run. Run all commands from inside this directory (the one containing this README).
+</details>
 
 ## Labeling rule used (§6.6)
 
-All three classification models funnel through **one shared function**
-(`labeling/regime_labeler.py::build_state_to_label_map`) so labels are
-comparable across methods — state/cluster indices are otherwise arbitrary
-and can permute between refits. After fitting, each state/cluster's mean
-return and mean volatility (in real, unstandardized units) are computed
-from the data assigned to it, then classified:
+All three classification models funnel through **one shared function** (`labeling/regime_labeler.py::build_state_to_label_map`) so labels are comparable across methods — state/cluster indices are otherwise arbitrary and can permute between refits. After fitting, each state/cluster's mean return and mean volatility (in real, unstandardized units) are computed from the data assigned to it, then classified:
 
-1. Volatility above the `high_vol_percentile` (default: 75th) of **all**
-   observations — regardless of return sign — → `high_volatility`.
+1. Volatility above the `high_vol_percentile` (default: 75th) of **all** observations — regardless of return sign — → `high_volatility`.
 2. Among what's left, the highest mean return → `bull`.
 3. The lowest (most negative) mean return → `bear`.
 4. Whatever remains → `sideways`.
 
-This is a reasonable default, not the only valid rule — see § Scope.
+This is a reasonable default, not the only valid rule — see [Scope](#scope--read-this-first). Visually, here's what that 2D rule is working with:
+
+<p align="center"><img src="docs/images/feature_space.png" width="640" alt="Scatter plot of return vs. volatility, colored by labeled regime"></p>
+
+`high_volatility` (top, amber) separates from everything else almost by inspection. `bull` (green) and `sideways` (gray) overlap heavily near the origin — the same weak-signal problem visible in [Results at a glance](#results-at-a-glance), now visible spatially.
 
 ## Configuration
 
-All defaults live in `config.py` (`DEFAULT_CONFIG`) and are individually
-overridable per call/constructor:
+All defaults live in `config.py` (`DEFAULT_CONFIG`) and are individually overridable per call/constructor:
 
 | Parameter | Module | Default | Description |
 |---|---|---|---|
@@ -211,80 +226,34 @@ pytest tests/ -v
 ```
 
 36 tests, covering:
-- **`test_features.py`** — known-value checks for returns/volatility, and
-  an explicit no-lookahead-bias test (mutating future data must not change
-  past feature values).
-- **`test_hmm_model.py`**, **`test_gmm_model.py`**, **`test_kmeans_model.py`**
-  — synthetic recovery tests against known ground truth (via
-  `adjusted_rand_score`, since raw state indices are arbitrary), plus
-  `predict_proba` shape/normalization and BIC/AIC/silhouette sanity checks.
-- **`test_bayesian_changepoint.py`** — detected changepoints on a synthetic
-  piecewise-constant series land within tolerance of the true ones; no
-  majority of false positives on stationary noise; run-length posterior
-  sums to 1 at every step.
-- **`test_labeling.py`** — synthetic bull/bear/high-vol/sideways segments
-  get the correct label across all three models via the one shared
-  labeling function.
+- **`test_features.py`** — known-value checks for returns/volatility, and an explicit no-lookahead-bias test (mutating future data must not change past feature values).
+- **`test_hmm_model.py`**, **`test_gmm_model.py`**, **`test_kmeans_model.py`** — synthetic recovery tests against known ground truth (via `adjusted_rand_score`, since raw state indices are arbitrary), plus `predict_proba` shape/normalization and BIC/AIC/silhouette sanity checks.
+- **`test_bayesian_changepoint.py`** — detected changepoints on a synthetic piecewise-constant series land within tolerance of the true ones; no majority of false positives on stationary noise; run-length posterior sums to 1 at every step.
+- **`test_labeling.py`** — synthetic bull/bear/high-vol/sideways segments get the correct label across all three models via the one shared labeling function.
 
-All tests use synthetic data with known ground truth (no network
-dependency), per the spec's own testing strategy.
+All tests use synthetic data with known ground truth (no network dependency), per the spec's own testing strategy.
 
 ## Known limitations / pitfalls
 
-Carried over from the design spec, plus two implementation-specific notes
-found while building this:
+Carried over from the design spec, plus implementation-specific notes found while building this:
 
-- **State/cluster indices are arbitrary** and can permute between refits —
-  always go through the shared labeler before comparing or displaying.
-- **GMM/K-Means are scale-sensitive** — features are standardized (fit on
-  the training period only) before fitting; skipping this lets whichever
-  feature has the largest raw scale dominate the fit (verified empirically
-  during development — see `tests/test_labeling.py`'s fixture, which
-  standardizes for exactly this reason).
-- **EM finds local optima** — HMM uses a manual multi-restart loop
-  (hmmlearn has no `n_init`); GMM/K-Means use sklearn's native `n_init`.
-- **GMM/K-Means flicker; HMM doesn't** — an expected property difference
-  from HMM's temporal persistence, not a bug to smooth away.
-- **K-Means "probabilities" are a heuristic**, not calibrated — flagged via
-  `probabilities_are_calibrated` and labeled as such in the dashboard.
-- **Lookahead bias from centered windows** — every rolling feature uses a
-  trailing, right-aligned window only.
-- **BOCPD's default Normal-Gamma prior must be scaled to the data.** A
-  generically "uninformative" prior (e.g. an implied variance of order 1)
-  is badly mismatched to return-scale data (variance ~1e-4) and silently
-  defeats detection — the "long-established-run" hypothesis's posterior
-  predictive stays falsely wide for a long time, so it comfortably
-  "explains away" a genuine shift instead of being surprised by it.
-  `BOCPD.run()` derives a data-scaled prior automatically
-  (`NormalGammaParams.from_data`) whenever no explicit prior is passed.
-- **BOCPD's raw P(run length = 0) is not a usable detection signal** under
-  a constant hazard rate — it is provably equal to the hazard rate at every
-  step regardless of the data. `changepoint_prob` instead aggregates
-  P(run length ≤ a small window); see `models/bayesian_changepoint.py`.
-- **K-Means's equal-variance assumption is a real limitation here**, not
-  just a generic caveat — in this codebase's own demo, K-Means recovers the
-  synthetic ground truth substantially less well than HMM/GMM specifically
-  because the high-volatility regime's spread is much larger than the
-  others', which Euclidean-distance clustering handles poorly.
-- **Overfitting regime count to one period** — validate stability across
-  different date ranges before treating a specific `n_regimes` as settled.
+- **State/cluster indices are arbitrary** and can permute between refits — always go through the shared labeler before comparing or displaying.
+- **GMM/K-Means are scale-sensitive** — features are standardized (fit on the training period only) before fitting; skipping this lets whichever feature has the largest raw scale dominate the fit (verified empirically during development — see `tests/test_labeling.py`'s fixture, which standardizes for exactly this reason).
+- **EM finds local optima** — HMM uses a manual multi-restart loop (hmmlearn has no `n_init`); GMM/K-Means use sklearn's native `n_init`.
+- **GMM/K-Means flicker; HMM doesn't** — an expected property difference from HMM's temporal persistence, not a bug to smooth away (see the chart in [The four methods](#the-four-methods)).
+- **K-Means "probabilities" are a heuristic**, not calibrated — flagged via `probabilities_are_calibrated` and labeled as such in the dashboard.
+- **Lookahead bias from centered windows** — every rolling feature uses a trailing, right-aligned window only.
+- **BOCPD's default prior must be scaled to the data.** A generically "uninformative" prior (e.g. an implied variance of order 1) is badly mismatched to return-scale data (variance ~1e-4) and silently defeats detection — see the callout in [The four methods](#the-four-methods). `BOCPD.run()` derives a data-scaled prior automatically (`NormalGammaParams.from_data`) whenever no explicit prior is passed.
+- **BOCPD's raw P(run length = 0) is not a usable detection signal** under a constant hazard rate — see the same callout.
+- **K-Means's equal-variance assumption is a real limitation here**, not just a generic caveat — in this codebase's own demo ([Results at a glance](#results-at-a-glance)), K-Means recovers the synthetic ground truth substantially less well than HMM/GMM specifically because the high-volatility regime's spread is much larger than the others', which Euclidean-distance clustering handles poorly.
+- **Overfitting regime count to one period** — validate stability across different date ranges before treating a specific `n_regimes` as settled.
 
 ## Possible extensions (not implemented — out of scope for this build)
 
-- `sklearn.mixture.BayesianGaussianMixture` (Dirichlet-process prior) to
-  infer the effective component count instead of sweeping `n_components`
-  via BIC.
-- A rolling/smoothed momentum feature (e.g. N-day mean return) alongside
-  raw daily log returns — would likely improve bull/sideways separation
-  (see § About the demo data), at the cost of deviating from the spec's
-  literal §5/§6.1 feature list.
-- `ruptures`-based offline changepoint detection as an explicit cross-check
-  against the online BOCPD output (the spec calls this out as a valuable
-  complement; `ruptures` is in `requirements.txt` and ready to use, but no
-  wrapper module is built here).
-- A streaming/pruned BOCPD implementation for very long or high-frequency
-  series (current implementation is O(T²) time/memory by design, adequate
-  for the single-asset daily-bar research-tool scope in § Scope).
+- `sklearn.mixture.BayesianGaussianMixture` (Dirichlet-process prior) to infer the effective component count instead of sweeping `n_components` via BIC.
+- A rolling/smoothed momentum feature (e.g. N-day mean return) alongside raw daily log returns — would likely improve bull/sideways separation (see [Results at a glance](#results-at-a-glance)), at the cost of deviating from the spec's literal §5/§6.1 feature list.
+- `ruptures`-based offline changepoint detection as an explicit cross-check against the online BOCPD output (the spec calls this out as a valuable complement; `ruptures` is in `requirements.txt` and ready to use, but no wrapper module is built here).
+- A streaming/pruned BOCPD implementation for very long or high-frequency series (current implementation is O(T²) time/memory by design, adequate for the single-asset daily-bar research-tool scope in [Scope](#scope--read-this-first)).
 
 ## References
 
@@ -292,7 +261,5 @@ found while building this:
 - scikit-learn — https://scikit-learn.org/stable
 - ruptures — https://centre-borelli.github.io/ruptures-docs
 - Streamlit — https://docs.streamlit.io
-- Adams, R. P., & MacKay, D. J. C. (2007). "Bayesian Online Changepoint
-  Detection." https://arxiv.org/abs/0710.3742
-- hildensia/bayesian_changepoint_detection (reference implementation) —
-  https://github.com/hildensia/bayesian_changepoint_detection
+- Adams, R. P., & MacKay, D. J. C. (2007). "Bayesian Online Changepoint Detection." https://arxiv.org/abs/0710.3742
+- hildensia/bayesian_changepoint_detection (reference implementation) — https://github.com/hildensia/bayesian_changepoint_detection
