@@ -12,6 +12,7 @@ import pandas as pd
 from data.features import (
     compute_log_returns,
     compute_rolling_volatility,
+    compute_momentum,
     compute_features,
 )
 
@@ -116,3 +117,34 @@ def test_compute_features_optional_columns_can_be_disabled():
     X, scaler, feature_frame = compute_features(data, window_vol=20, window_skew=None, window_volume_z=None)
     assert list(feature_frame.columns) == ["log_return", "volatility"]
     assert X.shape[1] == 2
+
+
+def test_momentum_off_by_default():
+    """window_momentum defaults to None -- the core pipeline stays exactly
+    spec §5/§6.1 compliant unless a caller explicitly opts in (see this
+    extension's docstring in data/features.py)."""
+    data = _make_synthetic_ohlcv(n=60, seed=4)
+    X, scaler, feature_frame = compute_features(data, window_vol=20)
+    assert "momentum" not in feature_frame.columns
+
+
+def test_momentum_known_values_and_no_lookahead():
+    returns = pd.Series([0.01, 0.02, -0.01, 0.03, 0.00, 0.01])
+    mom = compute_momentum(returns, window=3)
+
+    assert mom.iloc[:2].isna().all()  # warm-up rows
+    np.testing.assert_allclose(mom.iloc[2], np.mean([0.01, 0.02, -0.01]), rtol=1e-10)
+    np.testing.assert_allclose(mom.iloc[3], np.mean([0.02, -0.01, 0.03]), rtol=1e-10)
+
+    # Same no-lookahead contract as every other feature in this module (§11):
+    # perturbing only future values must not change past momentum values.
+    mom_truncated = compute_momentum(returns.iloc[:4], window=3)
+    pd.testing.assert_series_equal(mom.iloc[:4], mom_truncated, check_names=False)
+
+
+def test_momentum_included_when_requested():
+    data = _make_synthetic_ohlcv(n=60, seed=5)
+    X, scaler, feature_frame = compute_features(data, window_vol=20, window_momentum=20)
+    assert "momentum" in feature_frame.columns
+    assert X.shape[1] == 5  # log_return, volatility, skew, volume_zscore, momentum
+    assert not feature_frame["momentum"].isna().any()

@@ -8,7 +8,7 @@
 ![hmmlearn](https://img.shields.io/badge/hmmlearn-0.3-444444)
 ![scikit--learn](https://img.shields.io/badge/scikit--learn-1.8-F7931E?logo=scikitlearn&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/streamlit-1.60-FF4B4B?logo=streamlit&logoColor=white)
-![tests](https://img.shields.io/badge/tests-36%20passing-2E7D46)
+![tests](https://img.shields.io/badge/tests-39%20passing-2E7D46)
 
 </div>
 
@@ -29,7 +29,7 @@
 - [Configuration](#configuration)
 - [Testing](#testing)
 - [Known limitations](#known-limitations--pitfalls)
-- [Possible extensions](#possible-extensions-not-implemented--out-of-scope-for-this-build)
+- [Possible extensions](#possible-extensions)
 - [References](#references)
 
 ## Scope — read this first
@@ -81,7 +81,7 @@ HMM's blocks are clean because it has a transition structure biasing it toward s
 | **GMM** | ~70% | Genuine soft-clustering posteriors, but no memory — more label churn than HMM by construction. |
 | **K-Means** | ~46% | Hard clusters only; struggles most where volatility genuinely differs a lot across regimes. |
 
-`bear` and `high_volatility` recover cleanly across all three models (65–93% each); `bull` vs. `sideways` is the hardest distinction any of them can make — a single day's log return is mostly noise relative to a modest drift edge, and the feature set here (spec §5/§6.1) uses raw daily returns, not a smoothed momentum signal. That's a property of the problem, not a bug to chase away with a better fit — see [Possible extensions](#possible-extensions-not-implemented--out-of-scope-for-this-build).
+`bear` and `high_volatility` recover cleanly across all three models (65–93% each); `bull` vs. `sideways` is the hardest distinction the *default* feature set can make — a single day's log return is mostly noise relative to a modest drift edge, and the spec's own feature set (§5/§6.1) uses raw daily returns, not a smoothed momentum signal. That's a property of the problem, not a bug — and it's addressable: an opt-in momentum feature measurably fixes most of it for HMM and GMM (not for K-Means) without changing the spec-compliant default. See [Possible extensions](#possible-extensions).
 
 ## The four methods
 
@@ -134,7 +134,7 @@ regime_detection/
 ├── conftest.py                  # pytest import path setup (see "Running the project")
 ├── data/
 │   ├── loader.py                 # OHLCV ingestion (source-agnostic)
-│   └── features.py               # returns, rolling volatility, skew, volume z-score
+│   └── features.py               # returns, rolling volatility, skew, volume z-score, opt-in momentum
 ├── models/
 │   ├── base.py                   # shared RegimeModel interface + RegimeResult
 │   ├── hmm_model.py               # hmmlearn GaussianHMM wrapper (manual multi-restart)
@@ -149,7 +149,9 @@ regime_detection/
 ├── dashboard/
 │   └── app.py                     # Streamlit app (see Quickstart)
 ├── docs/
-│   ├── generate_readme_visuals.py # regenerates every chart in this README from live fits
+│   ├── generate_readme_visuals.py     # regenerates every core chart in this README from live fits
+│   ├── evaluate_momentum_extension.py # measures the opt-in momentum feature (see Possible extensions)
+│   ├── momentum_extension_results.md  # ^ output of the above
 │   └── images/
 ├── tests/                         # see Testing
 ├── examples/
@@ -224,8 +226,8 @@ All defaults live in `config.py` (`DEFAULT_CONFIG`) and are individually overrid
 pytest tests/ -v
 ```
 
-36 tests, covering:
-- **`test_features.py`** — known-value checks for returns/volatility, and an explicit no-lookahead-bias test (mutating future data must not change past feature values).
+39 tests, covering:
+- **`test_features.py`** — known-value checks for returns/volatility, and an explicit no-lookahead-bias test (mutating future data must not change past feature values). Includes the opt-in momentum feature: off by default, correct known-value/no-lookahead behavior when enabled.
 - **`test_hmm_model.py`**, **`test_gmm_model.py`**, **`test_kmeans_model.py`** — synthetic recovery tests against known ground truth (via `adjusted_rand_score`, since raw state indices are arbitrary), plus `predict_proba` shape/normalization and BIC/AIC/silhouette sanity checks.
 - **`test_bayesian_changepoint.py`** — detected changepoints on a synthetic piecewise-constant series land within tolerance of the true ones; no majority of false positives on stationary noise; run-length posterior sums to 1 at every step.
 - **`test_labeling.py`** — synthetic bull/bear/high-vol/sideways segments get the correct label across all three models via the one shared labeling function.
@@ -247,12 +249,22 @@ Carried over from the design spec, plus implementation-specific notes found whil
 - **K-Means's equal-variance assumption is a real limitation here**, not just a generic caveat — in this codebase's own demo ([Results at a glance](#results-at-a-glance)), K-Means recovers the synthetic ground truth substantially less well than HMM/GMM specifically because the high-volatility regime's spread is much larger than the others', which Euclidean-distance clustering handles poorly.
 - **Overfitting regime count to one period** — validate stability across different date ranges before treating a specific `n_regimes` as settled.
 
-## Possible extensions (not implemented — out of scope for this build)
+## Possible extensions
+
+**Implemented and measured:**
+
+- **A rolling momentum feature** (`data/features.py::compute_momentum`, opt-in via `window_momentum`) — originally listed here as a candidate; built and measured instead of left as a suggestion. Short version: helps HMM (+6pp) and GMM (+12pp) substantially, and makes HMM's result far less sensitive to random seed — but slightly *hurts* K-Means, consistent with its already-diagnosed equal-variance weakness. Full write-up, including why 60 trading days and why a 100-day window catastrophically fails, in [`docs/momentum_extension_results.md`](docs/momentum_extension_results.md):
+
+  ![Bar chart comparing baseline vs. momentum-extended accuracy for HMM, GMM, and K-Means](docs/images/momentum_extension.png)
+
+  Still opt-in only — the core pipeline stays exactly spec §5/§6.1 compliant unless `window_momentum` is explicitly set. Regenerate with `python docs/evaluate_momentum_extension.py`.
+
+**Not implemented — out of scope for this build:**
 
 - `sklearn.mixture.BayesianGaussianMixture` (Dirichlet-process prior) to infer the effective component count instead of sweeping `n_components` via BIC.
-- A rolling/smoothed momentum feature (e.g. N-day mean return) alongside raw daily log returns — would likely improve bull/sideways separation (see [Results at a glance](#results-at-a-glance)), at the cost of deviating from the spec's literal §5/§6.1 feature list.
 - `ruptures`-based offline changepoint detection as an explicit cross-check against the online BOCPD output (the spec calls this out as a valuable complement; `ruptures` is in `requirements.txt` and ready to use, but no wrapper module is built here).
 - A streaming/pruned BOCPD implementation for very long or high-frequency series (current implementation is O(T²) time/memory by design, adequate for the single-asset daily-bar research-tool scope in [Scope](#scope--read-this-first)).
+- Validation against real market data — everything above is measured on synthetic data only (see [About the demo data](#about-the-demo-data)); the momentum feature in particular has not been checked for the same effect on real returns, which have fatter tails and more autocorrelation structure than the synthetic generator produces.
 
 ## References
 
