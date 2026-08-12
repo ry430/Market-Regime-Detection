@@ -152,6 +152,7 @@ regime_detection/
 │   ├── generate_readme_visuals.py     # regenerates every core chart in this README from live fits
 │   ├── evaluate_momentum_extension.py # measures the opt-in momentum feature (see Possible extensions)
 │   ├── momentum_extension_results.md  # ^ output of the above
+│   ├── visual_asset_prompts.md        # image-gen prompts for a banner/icon (decorative, not data)
 │   └── images/
 ├── tests/                         # see Testing
 ├── examples/
