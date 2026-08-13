@@ -1,0 +1,22 @@
+# docker-compose.yml
+#
+# Local dev / simple single-host deployment:
+#   docker compose up --build
+# then open http://localhost:8501
+#
+# For cloud platforms that build directly from the Dockerfile (Render,
+# Railway, Fly.io, Cloud Run, ...) you generally don't need this file at
+# all -- see README.md § Deployment.
+
+services:
+  dashboard:
+    build: .
+    ports:
+      - "${PORT:-8501}:8501"
+    volumes:
+      # Mount data/ so real OHLCV CSVs can be dropped in without a rebuild,
+      # and so demo data generated on first run (dashboard/app.py::
+      # _ensure_demo_data) persists across `docker compose restart`. Remove
+      # this mount for an immutable-image deployment target.
+      - ./data:/app/data
+    restart: unless-stopped

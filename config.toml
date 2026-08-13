@@ -1,0 +1,23 @@
+# .streamlit/config.toml
+#
+# Theme matches the palette used throughout docs/images/ and docs/brand/
+# (see docs/generate_readme_visuals.py's style block) so the live dashboard
+# and the static README charts feel like one system.
+#
+# Deliberately does NOT set [server] port/address here -- those vary by
+# deployment target (many PaaS platforms inject $PORT) and are passed as
+# CLI flags at container start instead (see Dockerfile CMD), which take
+# precedence over this file.
+
+[theme]
+primaryColor = "#1B7A4D"
+backgroundColor = "#FAFAF8"
+secondaryBackgroundColor = "#F0EEE9"
+textColor = "#1C1B1A"
+font = "sans serif"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false

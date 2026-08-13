@@ -1,0 +1,37 @@
+# .gitignore
+#
+# DELIBERATELY does NOT ignore data/*.csv, docs/images/*.png, or
+# docs/brand/*.png|*.svg, even though all of them are reproducible from a
+# script (examples/generate_synthetic_data.py, docs/generate_readme_visuals.py,
+# docs/evaluate_momentum_extension.py, docs/generate_brand_assets.py).
+# Two different reasons, worth keeping straight:
+#   1. README.md embeds docs/images/*.png and docs/brand/banner.png by
+#      relative path. GitHub (and any other git-based viewer) can only
+#      render files that are actually committed -- gitignoring them would
+#      make every chart in the README a broken image link the moment this
+#      is pushed. This is the important one; get it wrong and the whole
+#      "world-class README" effort silently breaks on push.
+#   2. data/*.csv and docs/brand/icon.png are read at runtime by
+#      dashboard/app.py. It regenerates them automatically if they're ever
+#      missing (see dashboard/app.py::_ensure_demo_data, and the graceful
+#      icon fallback next to it) -- so this isn't strictly required -- but
+#      committing them means a fresh deploy serves instantly instead of
+#      paying a first-run generation delay, at a total cost of under 6MB.
+# If you fork this to point at real market data, DO add data/*.csv back to
+# this file -- the reasoning above is specific to small, synthetic demo data
+# checked in for reproducibility, not a place to commit real datasets.
+
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+.venv/
+venv/
+env/
+
+.DS_Store
+.vscode/
+.idea/
+
+*.log

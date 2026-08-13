@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -118,13 +119,21 @@ TICKERS = {
 }
 
 
-def main():
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+def main(output_dir: Optional[Path] = None) -> Path:
+    """Generate all demo tickers into `output_dir` (default: the project's
+    data/ folder). Returns the directory actually written to -- used both
+    by the CLI (`python examples/generate_synthetic_data.py`) and by
+    dashboard/app.py's first-run fallback, which may need to target a
+    different, guaranteed-writable directory on some deployment platforms
+    (see dashboard/app.py::_ensure_demo_data)."""
+    target = output_dir or OUTPUT_DIR
+    target.mkdir(parents=True, exist_ok=True)
     for filename, kwargs in TICKERS.items():
         df = _simulate_one_series(**kwargs)
-        out_path = OUTPUT_DIR / filename
+        out_path = target / filename
         df.to_csv(out_path, index=False)
         print(f"Wrote {len(df)} bars to {out_path}")
+    return target
 
 
 if __name__ == "__main__":

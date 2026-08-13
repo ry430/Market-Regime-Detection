@@ -9,6 +9,17 @@ nothing in this file is data-driven, and none of it belongs in the README's
 "Results" sections. Use it for things like a GitHub social-preview image,
 a README header, or a presentation title slide.
 
+> **A procedural version of both already exists.** No text-to-image tool is
+> available in the environment this was built in, so rather than leave this
+> as a prompt only, `docs/generate_brand_assets.py` builds the same creative
+> concept directly as vector art (an organic random-walk line over
+> Gaussian-blended color washes, in matplotlib) — see `docs/brand/`. It's a
+> genuinely different medium from what an AI image generator would produce
+> (no paper photograph texture, no painterly brushwork — pure geometric
+> line + gradient), not a replacement for actually running these prompts if
+> that specific illustrated-photograph look is what you want. Both are
+> checked into the repo; use whichever fits.
+
 ## Design reasoning
 
 Grounded in the palette and mood already established across every chart in
@@ -91,15 +102,19 @@ circuit board, neural network, glossy, corporate stock photo
   above; a photoreal-leaning checkpoint will fight this brief harder than
   an illustration/anime-leaning one.
 
-## Placement, once generated
+## Placement
 
-- Banner → GitHub repo Settings → Social preview, and/or as an `<img>` at
-  the very top of `README.md`, above the badges — keep it visually distinct
-  from the hero *chart* just below it (e.g. a thin rule between them) so
-  it reads as "cover art" rather than another data figure.
-- Icon → `dashboard/.streamlit/` as a favicon source (`st.set_page_config`
-  accepts a `page_icon`), or as the repo's GitHub avatar if hosted as its
-  own project.
+- Banner → already placed at the very top of `README.md`, above the badges,
+  separated from the hero *chart* just below it by a horizontal rule so it
+  reads as "cover art" rather than another data figure. Also a good fit for
+  GitHub repo Settings → Social preview if this is pushed to its own repo.
+- Icon → already wired in as `dashboard/app.py`'s `page_icon` (falls back to
+  an emoji if `docs/brand/icon.png` doesn't exist, so a fresh clone that
+  skips `generate_brand_assets.py` still runs fine). Also usable as the
+  repo's GitHub avatar if hosted as its own project.
+
+If you generate a version from the prompts above instead, swap it in at the
+same two spots.
 
 Neither is required reading for anyone auditing the pipeline — keep both
 out of `docs/images/`, which is reserved for the reproducible data charts

@@ -1,0 +1,25 @@
+# .dockerignore
+# Keeps the build context small and rebuilds fast. Deliberately does NOT
+# exclude data/*.csv or docs/ -- the whole repo is only ~6MB, dashboard/app.py
+# actually loads docs/brand/icon.png at runtime for the page icon, and
+# baking in the demo CSVs means the container serves data immediately on
+# first request instead of paying a first-run generation delay (it still
+# falls back to generating them if they're ever absent -- see
+# dashboard/app.py::_ensure_demo_data -- this just makes the common case
+# faster). Excluding narrowly-named individual files here would be easy to
+# silently break the next time a file gets renamed; the categories below
+# are safe because nothing in the app ever needs them.
+
+.git
+.github
+.pytest_cache
+**/__pycache__
+**/*.pyc
+.venv
+venv
+*.egg-info
+
+# Editor/OS cruft
+.DS_Store
+.vscode
+.idea

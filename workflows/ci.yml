@@ -1,0 +1,81 @@
+name: CI
+
+# Runs the test suite (and a couple of the more revealing extras -- the
+# fresh-clone-style demo script and a dashboard smoke test) on every push
+# and PR. This is the automated version of the manual fresh-clone
+# validation used throughout this project's development -- see README.md
+# § Testing.
+#
+# Note on Python versions: this environment's own development and testing
+# only ran on 3.12 (see README.md's Python badge) -- 3.10/3.11 are declared
+# supported (pyproject.toml requires-python >=3.10) but this matrix is
+# their first ACTUAL verification. If they fail here, trust this over the
+# badge/pyproject.toml claim and narrow requires-python accordingly.
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run test suite
+        run: pytest tests/ -v
+
+      - name: Generate synthetic demo data
+        run: python examples/generate_synthetic_data.py
+
+      - name: Run end-to-end demo script
+        run: python examples/run_regime_detection_demo.py
+
+      - name: Dashboard smoke test
+        run: |
+          python -c "
+          from streamlit.testing.v1 import AppTest
+          at = AppTest.from_file('dashboard/app.py', default_timeout=120)
+          at.run()
+          if at.exception:
+              raise SystemExit(f'Dashboard raised: {at.exception}')
+          print('Dashboard smoke test OK')
+          "
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t market-regime-detection:ci .
+
+      - name: Run container and check health endpoint
+        run: |
+          docker run -d --name regime-ci -p 8501:8501 market-regime-detection:ci
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:8501/_stcore/health; then
+              echo "Healthy"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Container never became healthy" >&2
+          docker logs regime-ci
+          exit 1

@@ -1,0 +1,37 @@
+[project]
+name = "market-regime-detection"
+version = "0.1.0"
+description = "HMM / GMM / K-Means / Bayesian changepoint detection for market regime classification, with a Streamlit dashboard."
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+# Deliberately flat top-level packages (data, models, labeling, evaluation,
+# dashboard), matching how every module in this repo already imports its
+# neighbors (`from data.loader import ...`, not `from regime_detection.data...`
+# -- see README.md "Running the project"). None of this project's actual
+# deployment paths need `pip install -e .` at all: the Dockerfile, Procfile,
+# and Streamlit Community Cloud all just `pip install -r requirements.txt`
+# and run dashboard/app.py directly, relying on that file's own sys.path
+# setup, not on this being an installed package.
+#
+# This section exists for the minority case where you DO want `pip install
+# -e .` (e.g. importing HMMRegimeModel from a notebook elsewhere on the
+# same machine) -- and comes with a real caveat: `data` and `models` are
+# common enough names that installing this into an environment shared with
+# other projects risks colliding with an unrelated package of the same
+# name. Fine inside this project's own venv or the Docker image; think
+# twice before installing it into a general-purpose one.
+[tool.setuptools]
+packages = ["data", "models", "labeling", "evaluation", "dashboard"]
+py-modules = ["config"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -17,6 +17,7 @@ Components (spec §6.9):
 from __future__ import annotations
 
 import sys
+import tempfile
 from pathlib import Path
 
 # Allow `streamlit run dashboard/app.py` to find sibling packages
@@ -100,10 +101,42 @@ def _plot_probabilities(st, result, timestamps: pd.DatetimeIndex) -> None:
     st.plotly_chart(fig, width='stretch')
 
 
+def _ensure_demo_data(data_dir: Path) -> Path:
+    """
+    Auto-generate synthetic demo data on first run if `data_dir` has no
+    CSVs -- so a fresh deployment (Docker, Streamlit Community Cloud, a
+    PaaS with an ephemeral filesystem, ...) with no pre-committed data
+    still works with zero manual setup, instead of hitting the "OHLCV CSV
+    path" dead end and st.stop()-ing (spec's own scope doesn't cover
+    deployment, but a dashboard that only works after a manual CLI step
+    isn't meaningfully deployable). Falls back to a writable temp directory
+    if `data_dir` turns out to be read-only, which some container/PaaS
+    filesystems mount the app code as.
+    """
+    if any(data_dir.glob("*.csv")):
+        return data_dir
+
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        probe = data_dir / ".write_test"
+        probe.touch()
+        probe.unlink()
+        target_dir = data_dir
+    except OSError:
+        target_dir = Path(tempfile.gettempdir()) / "regime_detection_demo_data"
+
+    from examples.generate_synthetic_data import main as generate_demo_data
+
+    generate_demo_data(target_dir)
+    return target_dir
+
+
 def main():
     import streamlit as st  # imported inside main() so this module stays import-safe outside `streamlit run`
 
-    st.set_page_config(page_title="Market Regime Detection", layout="wide")
+    icon_path = _PROJECT_ROOT / "docs" / "brand" / "icon.png"
+    page_icon = str(icon_path) if icon_path.exists() else "\U0001F4C8"  # graceful fallback if brand assets were never generated
+    st.set_page_config(page_title="Market Regime Detection", page_icon=page_icon, layout="wide")
 
     @st.cache_data(show_spinner=False)
     def _load_data(path: str) -> pd.DataFrame:
@@ -135,6 +168,10 @@ def main():
     with st.sidebar:
         st.header("Data")
         data_dir = _PROJECT_ROOT / "data"
+        has_demo_data = data_dir.exists() and any(data_dir.glob("*.csv"))
+        if not has_demo_data:
+            with st.spinner("No demo data found — generating synthetic OHLCV data for first run..."):
+                data_dir = _ensure_demo_data(data_dir)
         available = sorted(p.name for p in data_dir.glob("*.csv")) if data_dir.exists() else []
         if available:
             default_idx = available.index("synthetic_broad_market.csv") if "synthetic_broad_market.csv" in available else 0

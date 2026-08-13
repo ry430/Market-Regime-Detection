@@ -1,5 +1,11 @@
 <div align="center">
 
+<img src="docs/brand/banner.png" alt="Market Regime Detection — procedural illustration of a price path crossing four muted regime-colored zones" width="100%">
+
+<sub>Cover illustration, not a data figure — procedurally generated, not AI raster art (no text-to-image tool was available to produce it); see [`docs/visual_asset_prompts.md`](docs/visual_asset_prompts.md) and [`docs/generate_brand_assets.py`](docs/generate_brand_assets.py).</sub>
+
+---
+
 # Market Regime Detection
 
 **Four statistical lenses on the same market history — Hidden Markov Models, Gaussian Mixture Models, K-Means, and Bayesian Online Change Point Detection — compared honestly, not averaged into one answer.**
@@ -28,6 +34,7 @@
 - [Labeling rule](#labeling-rule-used-66)
 - [Configuration](#configuration)
 - [Testing](#testing)
+- [Deployment](#deployment)
 - [Known limitations](#known-limitations--pitfalls)
 - [Possible extensions](#possible-extensions)
 - [References](#references)
@@ -147,17 +154,27 @@ regime_detection/
 │   ├── model_selection.py         # BIC/AIC, elbow, silhouette across candidate k
 │   └── agreement.py               # cross-model ARI/NMI + BOCPD-vs-model timing checks
 ├── dashboard/
-│   └── app.py                     # Streamlit app (see Quickstart)
+│   └── app.py                     # Streamlit app (see Quickstart); auto-generates demo data if missing
 ├── docs/
 │   ├── generate_readme_visuals.py     # regenerates every core chart in this README from live fits
 │   ├── evaluate_momentum_extension.py # measures the opt-in momentum feature (see Possible extensions)
 │   ├── momentum_extension_results.md  # ^ output of the above
-│   ├── visual_asset_prompts.md        # image-gen prompts for a banner/icon (decorative, not data)
+│   ├── visual_asset_prompts.md        # image-gen prompts for the banner/icon (for external AI tools)
+│   ├── generate_brand_assets.py       # builds the banner/icon as procedural vector art instead
+│   ├── brand/                         # ^ output of the above (banner.png/svg, icon.png/svg)
 │   └── images/
 ├── tests/                         # see Testing
 ├── examples/
 │   ├── generate_synthetic_data.py
 │   └── run_regime_detection_demo.py
+├── .streamlit/config.toml       # theme + production server settings (see Deployment)
+├── Dockerfile                   # see Deployment
+├── docker-compose.yml           # ^
+├── Procfile                     # ^ (Heroku-style buildpack platforms)
+├── .dockerignore
+├── .gitignore                   # see its own comment re: why generated charts/data ARE tracked
+├── .github/workflows/ci.yml     # tests + demo script + dashboard smoke test + Docker build, on every push
+├── pyproject.toml               # project metadata; `pip install -e .` support (see Deployment)
 ├── requirements.txt
 └── README.md
 ```
@@ -234,6 +251,59 @@ pytest tests/ -v
 - **`test_labeling.py`** — synthetic bull/bear/high-vol/sideways segments get the correct label across all three models via the one shared labeling function.
 
 All tests use synthetic data with known ground truth (no network dependency), per the spec's own testing strategy.
+
+## Deployment
+
+The dashboard (`dashboard/app.py`) is the deployable artifact. Three ways to run it outside a local `streamlit run`, in increasing order of "someone else's infrastructure":
+
+### Docker
+
+```bash
+docker build -t market-regime-detection .
+docker run -p 8501:8501 market-regime-detection
+```
+
+Or with Compose (also mounts `data/` as a volume, so demo data generated on first run — or real OHLCV CSVs you drop in — persist across restarts):
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:8501`. The image is `python:3.12-slim` — every dependency (including `hmmlearn`) ships a manylinux wheel for it, verified during development (`pip download` pulled `.whl` for all of them, nothing needed compiling), so no build toolchain is baked into the image.
+
+**Honest gap:** Docker itself isn't available in the sandboxed environment this was built in, so the Dockerfile's individual pieces were validated directly rather than end-to-end — the exact `pip install` (wheel availability, above), the exact health-check request (`/_stcore/health` → `200 ok`, confirmed by actually starting the Streamlit server and curling it), and the dashboard's behavior when demo data is missing (below). What's *not* independently verified is `docker build` itself succeeding. Run it once after pulling this down; if anything's off, it's most likely a base-image or layer-caching detail, not the underlying app logic.
+
+### Streamlit Community Cloud
+
+No Dockerfile needed — Streamlit Cloud just needs a GitHub repo, `requirements.txt`, and an entry-point path:
+
+1. Push this repo to GitHub (the demo CSVs and README charts are intentionally committed, not gitignored — see `.gitignore`'s comment — so nothing extra needs to happen at deploy time).
+2. [share.streamlit.io](https://share.streamlit.io) → New app → point at this repo, branch, and `dashboard/app.py`.
+3. Deploy. `.streamlit/config.toml`'s theme and settings apply automatically.
+
+### Other platforms (Render, Railway, Fly.io, Heroku-style buildpacks, Cloud Run, ECS, ...)
+
+Two files cover most of these without platform-specific config:
+- **`Procfile`** — for buildpack-based platforms that look for one (Heroku, some Railway setups).
+- **`Dockerfile`** — for anything that deploys directly from a container (Render, Fly.io, Cloud Run, ECS, plain Railway).
+
+Both respect `$PORT` if the platform injects one (Render/Railway/Cloud Run convention) and fall back to Streamlit's default (8501) otherwise — no platform-specific edits should be needed.
+
+### What happens with zero manual setup
+
+`dashboard/app.py` checks for demo data on every load and generates it on the spot if none is found (`_ensure_demo_data`), falling back to a temp directory if the app's own folder turns out to be read-only (some PaaS filesystems mount the app read-only) — tested directly by mocking a filesystem write failure, not just by inspection. A completely fresh deploy — no pre-generated CSVs, no manual `python examples/generate_synthetic_data.py` step — still renders a working dashboard on first load, at the cost of a few extra seconds the first time.
+
+### CI
+
+`.github/workflows/ci.yml` runs the test suite across Python 3.10–3.12, the end-to-end demo script, a dashboard smoke test (via `streamlit.testing.v1.AppTest`), and a Docker build-and-health-check, on every push and PR. This is the automated version of the manual fresh-clone validation used throughout this project's development. Note: only 3.12 was actually exercised in the development environment (see the Python badge) — 3.10/3.11 are declared supported (`pyproject.toml`'s `requires-python`) but CI is their first real test; if either fails there, trust that over the claim here.
+
+### Using this as a library instead of deploying the dashboard
+
+`pyproject.toml` makes `pip install -e .` work — genuinely tested, including importing and fitting a model from a separate directory outside the project entirely, not just "the file exists." It exposes the same flat top-level packages every module already imports (`data`, `models`, `labeling`, `evaluation`, `dashboard` — not a `regime_detection.*` namespace, see "Running the project" above), which comes with a real caveat: those are common enough names that installing this into a Python environment shared with other projects risks a collision. Fine inside this project's own venv or the Docker image above; think twice before installing it into a general-purpose one.
+
+### Before deploying somewhere public
+
+This repo doesn't include a `LICENSE` file — add one (or confirm your platform/org default) before making a deployment publicly accessible if that matters for your situation; it's a legal/business decision this build deliberately didn't make on your behalf. Everything else (synthetic demo data, generated charts, dependencies) is either originated here or a standard open-source package — see `requirements.txt`.
 
 ## Known limitations / pitfalls
 
