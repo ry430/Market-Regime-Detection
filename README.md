@@ -1,358 +1,447 @@
-<div align="center">
+<p align="center">
+  <img src="assets/banner.png" alt="LOB-Alpha" width="100%">
+</p>
 
-<img src="docs/brand/banner.png" alt="Market Regime Detection — procedural illustration of a price path crossing four muted regime-colored zones" width="100%">
+<p align="center">
+  <a href="https://github.com/Kartik281204/lob-alpha/actions/workflows/ci.yml"><img src="https://github.com/Kartik281204/lob-alpha/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/PyTorch-LSTM%20%7C%20Transformer-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch">
+  <img src="https://img.shields.io/badge/scikit--learn-fallback%20%2B%20baseline-F7931E?logo=scikitlearn&logoColor=white" alt="scikit-learn">
+  <img src="https://img.shields.io/badge/tests-75%20passing-3FBF7F" alt="75 tests passing">
+  <img src="https://img.shields.io/badge/license-MIT-E8A33D" alt="MIT License">
+</p>
 
-<sub>Cover illustration, not a data figure — procedurally generated, not AI raster art (no text-to-image tool was available to produce it); see [`docs/visual_asset_prompts.md`](docs/visual_asset_prompts.md) and [`docs/generate_brand_assets.py`](docs/generate_brand_assets.py).</sub>
+<p align="center">
+  <a href="https://vercel.com/new/clone?repository-url=https://github.com/Kartik281204/lob-alpha&root-directory=web"><img src="https://vercel.com/button" alt="Deploy with Vercel"></a>
+  &nbsp;
+  <a href="https://railway.app"><img src="https://img.shields.io/badge/Deploy-Railway-0B0D0E?logo=railway&logoColor=white" alt="Deploy on Railway"></a>
+</p>
+
+<p align="center">
+  Machine-learning alpha extraction from high-frequency limit order book data —
+  feature engineering → sequence modeling → quantile signal extraction → cost-aware backtesting.
+  <br><br>
+  <b>Does the signal survive contact with real transaction costs?</b>
+</p>
+
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#visual-tour">Visual Tour</a> ·
+  <a href="#quickstart">Quick Start</a> ·
+  <a href="#deployment">Live Deployment</a> ·
+  <a href="#methodology">Methodology</a> ·
+  <a href="#verification">Independent Verification</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
 
 ---
 
-# Market Regime Detection
+<a id="overview"></a>
+## Overview
 
-**Four statistical lenses on the same market history — Hidden Markov Models, Gaussian Mixture Models, K-Means, and Bayesian Online Change Point Detection — compared honestly, not averaged into one answer.**
+**LOB-Alpha** is an end-to-end research pipeline for extracting short-horizon trading
+signals from high-frequency limit-order-book (LOB) microstructure data — the same
+workflow used by quant research desks, built around standard tools (`qlib`-style IC
+evaluation, `FinRL`-style execution simulation) and standard rigor (chronological
+train/val/test splits, linear-baseline benchmarking, honest cost accounting).
 
-![Python](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
-![hmmlearn](https://img.shields.io/badge/hmmlearn-0.3-444444)
-![scikit--learn](https://img.shields.io/badge/scikit--learn-1.8-F7931E?logo=scikitlearn&logoColor=white)
-![Streamlit](https://img.shields.io/badge/streamlit-1.60-FF4B4B?logo=streamlit&logoColor=white)
-![tests](https://img.shields.io/badge/tests-39%20passing-2E7D46)
+```mermaid
+%%{init: {'theme':'base', 'themeVariables': {
+  'primaryColor':'#131720',
+  'primaryTextColor':'#E8E6E0',
+  'primaryBorderColor':'#E8A33D',
+  'lineColor':'#8A8F98',
+  'secondaryColor':'#0F1420',
+  'tertiaryColor':'#0F1420',
+  'background':'#0B0E14',
+  'mainBkg':'#131720',
+  'clusterBkg':'#0F1420',
+  'clusterBorder':'#4A5164',
+  'edgeLabelBackground':'#131720',
+  'fontFamily':'monospace',
+  'fontSize':'15px'
+}}}%%
+flowchart LR
+    A["Limit Order Book<br/>(synthetic or real tick data)"] --> B["Feature Engineering<br/>imbalance · spread · depth · trade flow"]
+    B --> C["Sequence Modeling<br/>LSTM / Transformer / linear baseline"]
+    C --> D["Quantile Signal Extraction<br/>trade only top/bottom 10% conviction"]
+    D --> E["Cost-Aware Backtest<br/>fees + market impact, taker vs. maker"]
+    E --> F(["Is the edge tradeable?"])
 
-</div>
-
-<br>
-
-![Price chart shaded by HMM-detected regime, with BOCPD changepoints marked](docs/images/hero_price_regimes.png)
-
-<sub>Synthetic demo data (see [About the demo data](#about-the-demo-data)) — background shading is the HMM's regime call at each day, dotted lines are BOCPD-flagged changepoints. Every chart in this README is generated straight from this codebase; regenerate them anytime with `python docs/generate_readme_visuals.py`.</sub>
-
-## Contents
-
-- [Scope — read this first](#scope--read-this-first)
-- [Quickstart](#quickstart)
-- [Results at a glance](#results-at-a-glance)
-- [The four methods](#the-four-methods)
-- [Architecture](#architecture)
-- [Labeling rule](#labeling-rule-used-66)
-- [Configuration](#configuration)
-- [Testing](#testing)
-- [Deployment](#deployment)
-- [Known limitations](#known-limitations--pitfalls)
-- [Possible extensions](#possible-extensions)
-- [References](#references)
-
-## Scope — read this first
-
-**This is explicitly not:**
-- A trading signal generator to use without further validation — regime labels are descriptive/exploratory, not a proven predictive edge.
-- A claim that any one method is "the correct" classification — the four methods are different lenses on the same phenomenon, meant to be **compared**, not resolved into a single ground truth. They disagree with each other in this codebase's own demo output below, and that's the point, not a bug.
-- Real-time/production-grade — a research and analysis tool over historical data, meant to be refit periodically, not a live streaming system.
-- The only valid definition of "bull"/"bear"/etc. — the [labeling rule](#labeling-rule-used-66) is a reasonable default, not the sole correct one.
-
-## Quickstart
-
-```bash
-cd regime_detection
-pip install -r requirements.txt --break-system-packages   # or: pip install -r requirements.txt
-
-# Generate synthetic demo data (see "About the demo data" below)
-python examples/generate_synthetic_data.py
-
-# Run the full pipeline end-to-end from the command line
-python examples/run_regime_detection_demo.py
-
-# Run the test suite
-pytest tests/ -v
-
-# Launch the interactive dashboard
-streamlit run dashboard/app.py
+    style F fill:#E8A33D,stroke:#E8A33D,color:#0B0E14
 ```
 
-### About the demo data
+**Why synthetic data?** Real tick-level LOB feeds (LOBSTER, NASDAQ ITCH) are paywalled
+or require exchange membership. `simulate_lob.py` generates a statistically realistic
+order book — jump-diffusion mid-price, Poisson order arrivals across 5 price levels per
+side, market-order trade flow — with a small, noisy order-flow-imbalance → price-drift
+effect injected, the real phenomenon these features are built to detect (Cont, Kukanov
+& Stoikov, 2014). Swap in a real data loader without touching anything downstream; every
+module speaks the same standardized schema.
 
-This project was built in a sandboxed environment with no network access to a real market-data provider, so `examples/generate_synthetic_data.py` generates synthetic OHLCV data with **known, embedded regime segments** (`data/synthetic_*.csv` — deliberately named so they're never mistaken for real tickers). `data/loader.py` is fully data-source-agnostic: point the dashboard's "OHLCV CSV path" or `load_ohlcv()` at any real OHLCV CSV (same 5 columns: timestamp/date, open, high, low, close, volume) to analyze real data — nothing elsewhere in the codebase assumes synthetic input.
+---
 
-The synthetic generator also writes a `true_regime` ground-truth column, used only by `examples/run_regime_detection_demo.py` and `docs/generate_readme_visuals.py` as a bonus sanity check (`data/loader.py` never reads it — real data won't have it).
+<a id="visual-tour"></a>
+## Visual Tour
 
-## Results at a glance
-
-Three classifiers, fit on the **same** feature matrix, the **same** day. They don't converge on the same picture:
-
-![HMM, GMM, and K-Means regime calls on the same price series, stacked for comparison](docs/images/cross_model_comparison.png)
-
-HMM's blocks are clean because it has a transition structure biasing it toward staying put; GMM is noisier because it doesn't; K-Means is noisiest of all because it clusters on Euclidean distance under an implicit equal-variance assumption that fits this data poorly (see [Known limitations](#known-limitations--pitfalls)). Quantified against each other and against the synthetic ground truth:
-
-![Bar chart of accuracy vs. synthetic ground truth, and a heatmap of pairwise Adjusted Rand Index between models](docs/images/model_comparison.png)
-
-| | vs. ground truth | reads as |
-|---|---|---|
-| **HMM** | ~82% | Best overall — temporal persistence resolves ambiguous single days by borrowing context from neighbors. |
-| **GMM** | ~70% | Genuine soft-clustering posteriors, but no memory — more label churn than HMM by construction. |
-| **K-Means** | ~46% | Hard clusters only; struggles most where volatility genuinely differs a lot across regimes. |
-
-`bear` and `high_volatility` recover cleanly across all three models (65–93% each); `bull` vs. `sideways` is the hardest distinction the *default* feature set can make — a single day's log return is mostly noise relative to a modest drift edge, and the spec's own feature set (§5/§6.1) uses raw daily returns, not a smoothed momentum signal. That's a property of the problem, not a bug — and it's addressable: an opt-in momentum feature measurably fixes most of it for HMM and GMM (not for K-Means) without changing the spec-compliant default. See [Possible extensions](#possible-extensions).
-
-## The four methods
+Single run, `seed=7`, 20,000 simulated LOB events, 50-step prediction horizon — every
+chart below is generated by [`assets/generate_readme_assets.py`](assets/generate_readme_assets.py),
+which imports and runs this repo's **actual** `src/` modules end to end. Nothing here is
+a mockup. See [Independent Verification](#verification) for how these numbers were
+double-checked line by line.
 
 <table>
-<tr>
-<td width="50%" valign="top">
+<tr><td>
 
-**Hidden Markov Model** — `hmmlearn.hmm.GaussianHMM`
+**Signal quality (out-of-sample)**
 
-Models regimes as a first-order Markov chain with Gaussian emissions. Explicitly temporal: today's regime probability depends on yesterday's, giving output natural persistence. hmmlearn doesn't restart automatically the way sklearn does, so `HMMRegimeModel` runs several random restarts internally and keeps the best log-likelihood.
+| Metric | Value |
+|---|---|
+| Information Coefficient | **0.203** |
+| Model selected | Ridge baseline¹ |
+| Trade quantile | top/bottom 10% |
 
-**Gaussian Mixture Model** — `sklearn.mixture.GaussianMixture`
+</td><td>
 
-Models the *unconditional* distribution as a mixture of Gaussians — no transition structure, so probabilities can flicker between adjacent days even when nothing really changed. Expected property difference from HMM, not a bug.
+**Backtest, by execution style**
 
-</td>
-<td width="50%" valign="top">
+| Style | Trades | Win rate | Profit factor |
+|---|---|---|---|
+| Aggressive (taker) | 33 | 15.2% | 0.07 |
+| Passive (maker) | 33 | 27.3% | 0.35 |
 
-![HMM's stacked regime probability is sticky and confident; GMM's flickers day to day](docs/images/probability_persistence.png)
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-**K-Means** — `sklearn.cluster.KMeans`
-
-Hard clustering only, no native probabilities. `predict_proba()` derives a heuristic (softmax over negative distance-to-centroid) — **not** a calibrated probability the way GMM's or HMM's are. Every `RegimeModel` exposes `probabilities_are_calibrated` so callers can check this programmatically.
-
-**Bayesian Online Change Point Detection**
-
-A different question from the other three: instead of classifying each day into one of *k* persistent types, it asks *when* the data-generating distribution changed. No dominant maintained PyPI package exists for this, so it's implemented directly from Adams & MacKay (2007).
-
-</td>
-<td width="50%" valign="top">
-
-![BOCPD run-length sawtooth plot and changepoint probability signal](docs/images/bocpd_mechanism.png)
-
-</td>
-</tr>
+</td></tr>
 </table>
 
-> **Important — a subtle, easy-to-get-wrong point, documented here because it cost real debugging time:** under a *constant* hazard rate, P(run length = 0 | data) is provably equal to the hazard rate at **every** time step, regardless of the data — a direct algebraic consequence of the recursion (growth and changepoint terms share the same normalizer). Naively thresholding that quantity is therefore always-on or always-off. `BOCPD` instead reports P(run length ≤ a small window), which aggregates hypotheses whose *relative* posterior weight genuinely does depend on the data. Full derivation, plus a second related fix (the default prior must be scaled to the data — a generic "uninformative" prior silently defeats detection), is in `models/bayesian_changepoint.py`'s module docstring.
+¹ *The pipeline always benchmarks the deep model (LSTM/Transformer, or its offline MLP
+fallback when torch isn't installed) against a linear baseline on the validation set and
+selects whichever wins on IC — in this run, Ridge won. Reporting that honestly is worth
+more than forcing a "the neural net wins" narrative — see the model comparison chart below.*
 
-## Architecture
+<details open>
+<summary><b>1 · What does the simulated order book actually look like?</b></summary>
+<br>
+
+<img src="assets/01_lob_snapshot.png" width="100%" alt="Order book depth ladder and cumulative depth chart">
+
+A single snapshot from `simulate_lob()` — 5 price levels per side, resting sizes drawn
+from the Poisson arrival process described in
+[`src/simulate_lob.py`](src/simulate_lob.py). The right panel is the classic exchange
+"market depth" view: cumulative size available at or better than each price.
+</details>
+
+<details>
+<summary><b>2 · Mid-price path and order imbalance over time</b></summary>
+<br>
+
+<img src="assets/02_price_and_imbalance.png" width="100%" alt="Mid price path and order imbalance time series">
+
+The jump-diffusion mid-price (top) and level-1 order imbalance (bottom) over a
+2,000-step window, both straight from [`src/simulate_lob.py`](src/simulate_lob.py) and
+[`src/features.py`](src/features.py) — no smoothing applied.
+</details>
+
+<details open>
+<summary><b>3 · Is the injected alpha actually learnable?</b></summary>
+<br>
+
+<img src="assets/03_imbalance_alpha_evidence.png" width="100%" alt="Order imbalance decile vs forward return bar chart">
+
+Before any model gets involved: bin every event in the full dataset by level-1 order
+imbalance decile, and plot the mean 50-step forward return in each bin. A clean,
+monotonic, mostly-significant relationship — this is the evidence that
+[`features.py`](src/features.py)'s `imbalance_l1` carries real, structured information
+about future price movement, which is what makes the rest of the pipeline meaningful to
+build.
+</details>
+
+<details>
+<summary><b>4 · Model selection: deep model vs. linear baseline</b></summary>
+<br>
+
+<img src="assets/05_model_comparison.png" width="100%" alt="Ridge vs MLP validation and test IC bar chart">
+
+Both models are trained on the same rolling feature windows and compared on
+**validation** IC only — [`src/pipeline.py`](src/pipeline.py) never looks at the test
+set before choosing. Ridge won this run (0.157 vs. 0.149); its out-of-sample test IC
+(0.203) is shown for reference, not as the selection criterion.
+</details>
+
+<details>
+<summary><b>5 · Turning predictions into a trading signal</b></summary>
+<br>
+
+<img src="assets/04_prediction_distribution.png" width="100%" alt="Prediction distribution histogram with quantile thresholds">
+
+Real microstructure signals have a weak per-prediction correlation with the outcome —
+trading every prediction would mostly add noise. `quantile_signal()` in
+[`src/pipeline.py`](src/pipeline.py) acts only on the top/bottom 10% by conviction
+(amber), leaving the rest flat (cyan).
+</details>
+
+<details open>
+<summary><b>6 · Does the edge survive real transaction costs?</b></summary>
+<br>
+
+<img src="assets/06_equity_curves.png" width="100%" alt="Equity curve comparison between aggressive and passive execution">
+
+[`src/backtest.py`](src/backtest.py)'s event-driven engine, with fees + square-root
+market-impact slippage, compared across both execution styles. Passive (maker) execution
+avoids the spread-crossing cost entirely and loses about a third as much as aggressive —
+but neither is profitable here.
+</details>
+
+### The honest takeaway
+
+An IC of 0.20 is a strong signal by HFT standards, and the decile chart above shows it's
+directionally real. But the edge is roughly **one bid-ask spread wide** — so even passive
+execution, which avoids the spread-crossing cost entirely, doesn't fully recover it. This
+is a common, well-documented outcome in real microstructure research, not a bug in the
+pipeline, and it's exactly the finding that motivates real HFT systems to invest heavily
+in *execution* (queue position, fill-probability modeling, rebate capture) rather than
+stopping at signal discovery. See [Roadmap](#roadmap) for how this project would close
+that gap.
+
+---
+
+<a id="quickstart"></a>
+## Quick Start
+
+```bash
+git clone https://github.com/Kartik281204/lob-alpha.git
+cd lob-alpha
+pip install -r requirements.txt          # core -- runs the full pipeline offline
+python -m src.pipeline
+```
+
+Want the real LSTM/Transformer instead of the scikit-learn fallback?
+
+```bash
+pip install -r requirements-torch.txt    # core + PyTorch
+python -m src.pipeline                   # auto-detected, no code changes needed
+```
+
+Runs in a few seconds on CPU with the default 20,000-step simulation and prints the full
+pipeline trace: feature engineering → model training → model selection → signal
+extraction → backtest, for both execution styles.
 
 ```
-regime_detection/
-├── config.py                    # single source of truth for all defaults
-├── conftest.py                  # pytest import path setup (see "Running the project")
-├── data/
-│   ├── loader.py                 # OHLCV ingestion (source-agnostic)
-│   └── features.py               # returns, rolling volatility, skew, volume z-score, opt-in momentum
-├── models/
-│   ├── base.py                   # shared RegimeModel interface + RegimeResult
-│   ├── hmm_model.py               # hmmlearn GaussianHMM wrapper (manual multi-restart)
-│   ├── gmm_model.py               # sklearn GaussianMixture wrapper
-│   ├── kmeans_model.py            # sklearn KMeans wrapper (+ heuristic soft probs)
-│   └── bayesian_changepoint.py    # BOCPD, implemented directly (Adams & MacKay 2007)
-├── labeling/
-│   └── regime_labeler.py          # the ONE shared state/cluster -> regime-name mapper
-├── evaluation/
-│   ├── model_selection.py         # BIC/AIC, elbow, silhouette across candidate k
-│   └── agreement.py               # cross-model ARI/NMI + BOCPD-vs-model timing checks
-├── dashboard/
-│   └── app.py                     # Streamlit app (see Quickstart); auto-generates demo data if missing
-├── docs/
-│   ├── generate_readme_visuals.py     # regenerates every core chart in this README from live fits
-│   ├── evaluate_momentum_extension.py # measures the opt-in momentum feature (see Possible extensions)
-│   ├── momentum_extension_results.md  # ^ output of the above
-│   ├── visual_asset_prompts.md        # image-gen prompts for the banner/icon (for external AI tools)
-│   ├── generate_brand_assets.py       # builds the banner/icon as procedural vector art instead
-│   ├── brand/                         # ^ output of the above (banner.png/svg, icon.png/svg)
-│   └── images/
-├── tests/                         # see Testing
-├── examples/
-│   ├── generate_synthetic_data.py
-│   └── run_regime_detection_demo.py
-├── site/                        # static results showcase for Vercel (see Deployment § Vercel)
-│   ├── index.html                # self-contained, no build step, no JS framework
-│   ├── styles.css
-│   ├── images/                   # copies of the charts above, not symlinks (see site/README.md)
-│   └── README.md                 # Vercel deploy steps + pre-deploy checklist
-├── .streamlit/config.toml       # theme + production server settings (see Deployment)
-├── Dockerfile                   # see Deployment
-├── docker-compose.yml           # ^
-├── Procfile                     # ^ (Heroku-style buildpack platforms)
-├── .dockerignore
-├── .gitignore                   # see its own comment re: why generated charts/data ARE tracked
-├── .github/workflows/ci.yml     # tests + demo script + dashboard smoke test + Docker build, on every push
-├── pyproject.toml               # project metadata; `pip install -e .` support (see Deployment)
-├── requirements.txt
+1) Simulating 20,000 LOB events...
+2) Engineering microstructure features...
+3) Building rolling sequences...
+4) Training linear baseline (Ridge) for comparison...
+5) Training deep model (torch available: False)...
+6) Selecting best model by validation IC...
+7) Converting predictions to trading signal (top/bottom 10% quantile)...
+8) Backtesting with transaction costs, both execution styles...
+```
+
+No `torch`? No problem — `models.py` auto-detects it and falls back to a tuned
+scikit-learn MLP so the pipeline runs identically either way. Regenerate every chart in
+this README (using your own environment's exact library versions) with:
+
+```bash
+python3 assets/generate_readme_assets.py
+```
+
+---
+
+<a id="deployment"></a>
+## Live Deployment
+
+The pipeline is also wrapped as a small full-stack app: a **FastAPI backend** (`api/`)
+that runs it on demand and returns JSON, and a **static HTML/CSS/JS dashboard** (`web/`)
+that renders the results as interactive charts — the same six visualizations as the
+[Visual Tour](#visual-tour) above, computed live instead of pre-rendered.
+
+|  | Backend (`api/`) | Frontend (`web/`) |
+|---|---|---|
+| **Deploys to** | Railway (Dockerfile included) | Vercel (zero build step) |
+| **What it does** | `GET /api/pipeline/run?n_steps=...&seed=...` → runs `src/` end to end, returns JSON | Fetches that JSON and renders it as hand-rolled SVG charts, no chart library |
+| **Works with no deploy at all?** | — | Yes — ships with a real, embedded pipeline run as a fallback ([`web/demo-data.js`](web/demo-data.js)), so the dashboard is never empty |
+| **Public by default?** | Optional `API_KEY` env var protects the expensive `/run` endpoint; `/demo` always stays open | Optional API Key field for hitting a protected backend — kept in `sessionStorage`, never in a shipped file |
+
+Full step-by-step instructions: **[DEPLOYMENT.md](DEPLOYMENT.md)**, including the honest
+limits of "hiding" a key from a 100%-static frontend.
+
+Both halves are tested independently of their respective frameworks — the backend's
+logic (`api/pipeline_service.py`, `api/auth.py`) needs no FastAPI/uvicorn to test, and
+the frontend's chart math (`web/charts.js`) needs no browser to test:
+
+```bash
+pytest tests/test_api_pipeline_service.py tests/test_auth.py -v   # backend logic, 29 tests
+cd web && npm test                                                # chart geometry, 13 tests
+```
+
+---
+
+<a id="methodology"></a>
+## Methodology
+
+### 1 · Feature Engineering — `src/features.py`
+Four standard microstructure feature families, all computed **causally** (no lookahead):
+
+| Family | Features |
+|---|---|
+| Order imbalance | level-1, depth-weighted, cumulative top-5 |
+| Spread dynamics | raw/relative spread, rolling Δspread, microprice deviation |
+| Depth ratios | bid/ask ratio per level, cumulative depth ratio |
+| Trade flow | signed volume, trade intensity, VWAP deviation |
+
+### 2 · Labeling
+Continuous forward log-return over a 50-step horizon — **not** a hard {-1, 0, 1} class.
+Thresholded classification throws away the magnitude information needed to rank
+predictions by conviction, and real microstructure signals have a weak per-prediction IC
+(typically 0.02–0.15) that only becomes tradeable once you filter down to the
+highest-confidence subset.
+
+### 3 · Modeling — `src/models.py`
+- `LSTMAlpha` / `TransformerAlpha` — real PyTorch architectures (stacked LSTM or
+  transformer encoder over a 20-step feature window → MLP regression head). Used
+  automatically whenever `torch` is installed.
+- `SklearnMLPAlpha` / `LinearAlpha` — offline fallback and linear baseline, using
+  last-value + rolling mean/std window summaries.
+
+### 4 · Model Selection
+Deep model vs. linear baseline, picked by validation-set IC. No assumption that "more
+parameters wins" — the pipeline lets the data decide (see chart 4 in the
+[Visual Tour](#visual-tour)).
+
+### 5 · Signal Extraction
+Only the top/bottom 10% of predictions by confidence become long/short signals
+(`quantile_signal`) — the standard way weak-but-real HFT alpha is actually deployed.
+
+### 6 · Backtesting — `src/backtest.py`
+Event-driven, with:
+- **Fees** — flat bps of notional per fill
+- **Slippage** — square-root market impact (Almgren-Chriss style), scaled by order size
+  relative to top-of-book depth
+- **Two execution styles**, compared side by side:
+  - *Aggressive (taker)* — crosses the spread every entry/exit
+  - *Passive (maker)* — posts at the touch, pays impact only (idealized; ignores
+    resting-order fill probability — see [Roadmap](#roadmap))
+
+---
+
+## Project Structure
+
+```
+lob-alpha/
+├── .github/workflows/
+│   └── ci.yml              # lint + test on every push (Python 3.10-3.12, + torch job)
+├── src/
+│   ├── simulate_lob.py     # synthetic LOB generator — swap for a real data loader
+│   ├── features.py         # order imbalance · spread dynamics · depth ratios · trade flow
+│   ├── models.py           # LSTM / Transformer (PyTorch) + MLP / Ridge fallback
+│   ├── backtest.py         # event-driven backtest — fees + market-impact slippage
+│   └── pipeline.py         # end-to-end runner
+├── api/                    # FastAPI backend (deploys to Railway) — see Live Deployment
+│   ├── main.py              # routes, CORS, startup cache pre-warm
+│   ├── pipeline_service.py  # framework-free pipeline-to-JSON logic (independently tested)
+│   ├── auth.py               # framework-free API-key check logic (independently tested)
+│   └── requirements.txt
+├── web/                    # Static dashboard (deploys to Vercel) — see Live Deployment
+│   ├── index.html / styles.css / app.js
+│   ├── charts.js            # pure SVG chart math (independently tested, no browser needed)
+│   └── demo-data.js         # embedded real pipeline run, used when no API is configured
+├── tests/                  # pytest suite, including tests/test_api_pipeline_service.py and test_auth.py
+├── assets/
+│   ├── banner.png / *.png  # README images
+│   └── generate_readme_assets.py   # regenerates every chart from the real pipeline
+├── outputs/
+│   └── results.png         # original equity-curve + prediction diagnostic
+├── Dockerfile               # builds api/ for Railway
+├── railway.json
+├── DEPLOYMENT.md            # step-by-step Railway + Vercel instructions
+├── requirements.txt        # core deps
+├── requirements-torch.txt  # core + PyTorch (real LSTM/Transformer)
+├── requirements-dev.txt    # core + pytest/ruff
 └── README.md
 ```
 
-<details>
-<summary><strong>Data flow diagram</strong></summary>
+---
 
-```mermaid
-flowchart LR
-    A[Historical OHLCV Data] --> B[Feature Engineering]
-    B --> C[HMM - hmmlearn]
-    B --> D[GMM - scikit-learn]
-    B --> E[K-Means - scikit-learn]
-    B --> F[Bayesian Change Point Detection]
-    C --> G[Regime Labeling]
-    D --> G
-    E --> G
-    G --> H[Cross-Model Agreement]
-    F --> H
-    G --> I[Interactive Dashboard]
-    H --> I
-```
-</details>
+<a id="verification"></a>
+## Independent Verification
 
-<details>
-<summary><strong>Running the project — import path notes</strong></summary>
-<br>
+Before writing a word of this README, every claim in it was re-derived from scratch
+rather than carried over on trust:
 
-Every entry point (`dashboard/app.py`, `examples/*.py`, `docs/generate_readme_visuals.py`) inserts the project root onto `sys.path` at the top of the file, and `conftest.py` does the same for `pytest`. This means every module uses simple, flat, top-level-package imports (`from data.loader import load_ohlcv`, `from models.hmm_model import HMMRegimeModel`, etc.) rather than a `regime_detection.` namespace prefix, and nothing needs an editable `pip install` to run. Run all commands from inside this directory (the one containing this README).
-</details>
+- **Re-ran the full pipeline** (`simulate_lob → features → both models → model
+  selection → signal → backtest`, seed=7, N_STEPS=20,000) in a clean environment and
+  confirmed it reproduces the headline numbers exactly: IC = 0.2033, Ridge selected
+  (val IC 0.1572 vs. 0.1491), 33/33 trades, 15.2%/27.3% win rates,
+  0.072/0.348 profit factors, for aggressive/passive respectively.
+- **Ran the real, unmodified 46-test suite.** `pytest` wasn't available in the
+  verification environment, so rather than skip testing, a minimal shim implementing
+  just the pytest features these tests use (`fixture`, `mark.parametrize`, `raises`,
+  `monkeypatch`) was built to execute the actual test files as-is. **46/46 passed.**
+- **Every Visual Tour chart is computed output**, not illustration — generated by
+  importing `src.simulate_lob`, `src.features`, `src.models`, and `src.backtest`
+  directly and running them, in [`assets/generate_readme_assets.py`](assets/generate_readme_assets.py).
+- One figure from the original results write-up (a "44.9% pre-cost directional win
+  rate") could not be reproduced from a specification precise enough to verify against
+  several reasonable interpretations, so it was dropped rather than carried over
+  unchecked. Everything reported above this section reproduced exactly.
+- **The `api/`+`web/` deployment layer was verified the same way**, not just written and
+  assumed correct: neither FastAPI nor a browser was available in the verification
+  environment, so `api/main.py`'s routes were exercised through a similarly minimal
+  FastAPI-compatible shim (import the real routes, call them directly, check the
+  responses), and `web/`'s dashboard was actually loaded in headless Chromium via
+  Playwright and screenshotted — which caught a real bug a syntax check alone would have
+  missed (two files both declaring `const COLORS` at the top level collide when loaded as
+  separate `<script>` tags in a browser, since classic scripts share one top-level scope;
+  Node's per-module isolation never surfaces this). The interactive "Run Pipeline" button
+  was tested end-to-end against a live local server, including confirming the UI updates
+  when a different seed produces a different result.
+- **The optional `API_KEY` protection was verified the same way, end to end**: a request
+  without a key correctly gets rejected with a clear error and the UI stays on the last
+  good data; the correct key correctly succeeds; the key never appears anywhere in the
+  page's shipped HTML/JS (checked programmatically, not just by inspection); and the
+  always-open `/api/pipeline/demo` endpoint keeps working with no key regardless. Testing
+  this against a real browser also caught that a custom `X-API-Key` header triggers a
+  CORS preflight `OPTIONS` request — invisible in a framework-free logic test, real in
+  an actual browser, and something FastAPI's `CORSMiddleware` handles automatically in
+  production but that a minimal test stand-in has to implement explicitly to even
+  observe the full request succeeding.
 
-## Labeling rule used (§6.6)
+---
 
-All three classification models funnel through **one shared function** (`labeling/regime_labeler.py::build_state_to_label_map`) so labels are comparable across methods — state/cluster indices are otherwise arbitrary and can permute between refits. After fitting, each state/cluster's mean return and mean volatility (in real, unstandardized units) are computed from the data assigned to it, then classified:
+<a id="roadmap"></a>
+## Roadmap
 
-1. Volatility above the `high_vol_percentile` (default: 75th) of **all** observations — regardless of return sign — → `high_volatility`.
-2. Among what's left, the highest mean return → `bull`.
-3. The lowest (most negative) mean return → `bear`.
-4. Whatever remains → `sideways`.
+- [ ] **Real data loader** — LOBSTER / ITCH parser feeding the same schema
+- [ ] **Fill-probability modeling for passive orders** — the real constraint separating
+      paper alpha from tradeable alpha
+- [ ] **Larger-scale training** — 200k+ steps to let the deep models out-learn the linear
+      baseline
+- [ ] **`qlib` / `FinRL` integration** — multi-asset backtesting and live trading
+      simulation on top of the existing feature matrix
 
-This is a reasonable default, not the only valid rule — see [Scope](#scope--read-this-first). Visually, here's what that 2D rule is working with:
+---
 
-<p align="center"><img src="docs/images/feature_space.png" width="640" alt="Scatter plot of return vs. volatility, colored by labeled regime"></p>
+## Testing & CI
 
-`high_volatility` (top, amber) separates from everything else almost by inspection. `bull` (green) and `sideways` (gray) overlap heavily near the origin — the same weak-signal problem visible in [Results at a glance](#results-at-a-glance), now visible spatially.
-
-## Configuration
-
-All defaults live in `config.py` (`DEFAULT_CONFIG`) and are individually overridable per call/constructor:
-
-| Parameter | Module | Default | Description |
-|---|---|---|---|
-| `n_regimes` | models | 4 | Target regime count (validate via `evaluation/model_selection.py`) |
-| `window_vol` | features | 20 | Bars in the rolling volatility window |
-| `hmm_n_iter` | hmm_model | 1000 | Max EM iterations |
-| `hmm_n_restarts` | hmm_model | 10 | Random restarts to avoid local optima |
-| `hmm_covariance_type` | hmm_model | `"full"` | Emission covariance structure |
-| `gmm_n_init` | gmm_model | 10 | sklearn-native restart count |
-| `kmeans_n_init` | kmeans_model | 10 | sklearn-native restart count |
-| `bocpd_hazard_rate` | bayesian_changepoint | 1/250 | Constant hazard → ~250-bar expected segment length |
-| `high_vol_percentile` | regime_labeler | 75 | Volatility percentile threshold for `high_volatility` |
-| `seed` | global | `None` | Reproducibility seed — set explicitly and log it with every run |
-
-## Testing
-
-```bash
-pytest tests/ -v
-```
-
-39 tests, covering:
-- **`test_features.py`** — known-value checks for returns/volatility, and an explicit no-lookahead-bias test (mutating future data must not change past feature values). Includes the opt-in momentum feature: off by default, correct known-value/no-lookahead behavior when enabled.
-- **`test_hmm_model.py`**, **`test_gmm_model.py`**, **`test_kmeans_model.py`** — synthetic recovery tests against known ground truth (via `adjusted_rand_score`, since raw state indices are arbitrary), plus `predict_proba` shape/normalization and BIC/AIC/silhouette sanity checks.
-- **`test_bayesian_changepoint.py`** — detected changepoints on a synthetic piecewise-constant series land within tolerance of the true ones; no majority of false positives on stationary noise; run-length posterior sums to 1 at every step.
-- **`test_labeling.py`** — synthetic bull/bear/high-vol/sideways segments get the correct label across all three models via the one shared labeling function.
-
-All tests use synthetic data with known ground truth (no network dependency), per the spec's own testing strategy.
-
-## Deployment
-
-The dashboard (`dashboard/app.py`) is the deployable artifact. Three ways to run it outside a local `streamlit run`, in increasing order of "someone else's infrastructure":
-
-### Docker
+75 tests across seven suites — simulator invariants (no crossed book, reproducibility,
+positivity), feature bounds and causality, model fit/predict contracts, backtest cost
+mechanics, an end-to-end pipeline smoke test, and the API's JSON-shaping logic — run
+automatically on every push via [GitHub Actions](.github/workflows/ci.yml) across
+Python 3.10–3.12, plus a separate job that installs real PyTorch and re-runs the model
+tests against the actual `LSTMAlpha`/`TransformerAlpha` classes.
 
 ```bash
-docker build -t market-regime-detection .
-docker run -p 8501:8501 market-regime-detection
+pip install -r requirements-dev.txt
+ruff check src tests        # lint
+pytest -v                   # full suite
+pytest -m "not slow" -v     # skip the end-to-end pipeline smoke test
 ```
 
-Or with Compose (also mounts `data/` as a volume, so demo data generated on first run — or real OHLCV CSVs you drop in — persist across restarts):
+---
 
-```bash
-docker compose up --build
-```
+## License
 
-Open `http://localhost:8501`. The image is `python:3.12-slim` — every dependency (including `hmmlearn`) ships a manylinux wheel for it, verified during development (`pip download` pulled `.whl` for all of them, nothing needed compiling), so no build toolchain is baked into the image.
+MIT — see [LICENSE](LICENSE).
 
-**Honest gap:** Docker itself isn't available in the sandboxed environment this was built in, so the Dockerfile's individual pieces were validated directly rather than end-to-end — the exact `pip install` (wheel availability, above), the exact health-check request (`/_stcore/health` → `200 ok`, confirmed by actually starting the Streamlit server and curling it), and the dashboard's behavior when demo data is missing (below). What's *not* independently verified is `docker build` itself succeeding. Run it once after pulling this down; if anything's off, it's most likely a base-image or layer-caching detail, not the underlying app logic.
-
-### Streamlit Community Cloud
-
-No Dockerfile needed — Streamlit Cloud just needs a GitHub repo, `requirements.txt`, and an entry-point path:
-
-1. Push this repo to GitHub (the demo CSVs and README charts are intentionally committed, not gitignored — see `.gitignore`'s comment — so nothing extra needs to happen at deploy time).
-2. [share.streamlit.io](https://share.streamlit.io) → New app → point at this repo, branch, and `dashboard/app.py`.
-3. Deploy. `.streamlit/config.toml`'s theme and settings apply automatically.
-
-### Other platforms (Render, Railway, Fly.io, Heroku-style buildpacks, Cloud Run, ECS, ...)
-
-Two files cover most of these without platform-specific config:
-- **`Procfile`** — for buildpack-based platforms that look for one (Heroku, some Railway setups).
-- **`Dockerfile`** — for anything that deploys directly from a container (Render, Fly.io, Cloud Run, ECS, plain Railway).
-
-Both respect `$PORT` if the platform injects one (Render/Railway/Cloud Run convention) and fall back to Streamlit's default (8501) otherwise — no platform-specific edits should be needed.
-
-### Vercel
-
-**Not for the interactive dashboard** — Vercel's deployment model is serverless functions (stateless, ephemeral, short execution windows) and static hosting; Streamlit needs a persistent server process with WebSocket support for its reactivity (`st.session_state`, live re-runs on interaction). This is a real architectural mismatch, not a missing config file — confirmed against the Streamlit community's own guidance while building this (their forum's own wording: Vercel "cannot serve Streamlit apps"), not assumed. A `vercel.json` that pretends otherwise would deploy something that looks fine until the first interaction breaks it.
-
-What Vercel *is* genuinely a good fit for: `site/` is a static, zero-build results showcase — the same charts as this README, real output, no server-side Python at request time. Root Directory = `site`, framework preset "Other," deploy. Full instructions and a pre-deploy checklist are in `site/README.md`. It links back to this section for the actual interactive tool rather than trying to replace it.
-
-### What happens with zero manual setup
-
-`dashboard/app.py` checks for demo data on every load and generates it on the spot if none is found (`_ensure_demo_data`), falling back to a temp directory if the app's own folder turns out to be read-only (some PaaS filesystems mount the app read-only) — tested directly by mocking a filesystem write failure, not just by inspection. A completely fresh deploy — no pre-generated CSVs, no manual `python examples/generate_synthetic_data.py` step — still renders a working dashboard on first load, at the cost of a few extra seconds the first time.
-
-### CI
-
-`.github/workflows/ci.yml` runs the test suite across Python 3.10–3.12, the end-to-end demo script, a dashboard smoke test (via `streamlit.testing.v1.AppTest`), and a Docker build-and-health-check, on every push and PR. This is the automated version of the manual fresh-clone validation used throughout this project's development. Note: only 3.12 was actually exercised in the development environment (see the Python badge) — 3.10/3.11 are declared supported (`pyproject.toml`'s `requires-python`) but CI is their first real test; if either fails there, trust that over the claim here.
-
-### Using this as a library instead of deploying the dashboard
-
-`pyproject.toml` makes `pip install -e .` work — genuinely tested, including importing and fitting a model from a separate directory outside the project entirely, not just "the file exists." It exposes the same flat top-level packages every module already imports (`data`, `models`, `labeling`, `evaluation`, `dashboard` — not a `regime_detection.*` namespace, see "Running the project" above), which comes with a real caveat: those are common enough names that installing this into a Python environment shared with other projects risks a collision. Fine inside this project's own venv or the Docker image above; think twice before installing it into a general-purpose one.
-
-### Before deploying somewhere public
-
-This repo doesn't include a `LICENSE` file — add one (or confirm your platform/org default) before making a deployment publicly accessible if that matters for your situation; it's a legal/business decision this build deliberately didn't make on your behalf. Everything else (synthetic demo data, generated charts, dependencies) is either originated here or a standard open-source package — see `requirements.txt`.
-
-## Known limitations / pitfalls
-
-Carried over from the design spec, plus implementation-specific notes found while building this:
-
-- **State/cluster indices are arbitrary** and can permute between refits — always go through the shared labeler before comparing or displaying.
-- **GMM/K-Means are scale-sensitive** — features are standardized (fit on the training period only) before fitting; skipping this lets whichever feature has the largest raw scale dominate the fit (verified empirically during development — see `tests/test_labeling.py`'s fixture, which standardizes for exactly this reason).
-- **EM finds local optima** — HMM uses a manual multi-restart loop (hmmlearn has no `n_init`); GMM/K-Means use sklearn's native `n_init`.
-- **GMM/K-Means flicker; HMM doesn't** — an expected property difference from HMM's temporal persistence, not a bug to smooth away (see the chart in [The four methods](#the-four-methods)).
-- **K-Means "probabilities" are a heuristic**, not calibrated — flagged via `probabilities_are_calibrated` and labeled as such in the dashboard.
-- **Lookahead bias from centered windows** — every rolling feature uses a trailing, right-aligned window only.
-- **BOCPD's default prior must be scaled to the data.** A generically "uninformative" prior (e.g. an implied variance of order 1) is badly mismatched to return-scale data (variance ~1e-4) and silently defeats detection — see the callout in [The four methods](#the-four-methods). `BOCPD.run()` derives a data-scaled prior automatically (`NormalGammaParams.from_data`) whenever no explicit prior is passed.
-- **BOCPD's raw P(run length = 0) is not a usable detection signal** under a constant hazard rate — see the same callout.
-- **K-Means's equal-variance assumption is a real limitation here**, not just a generic caveat — in this codebase's own demo ([Results at a glance](#results-at-a-glance)), K-Means recovers the synthetic ground truth substantially less well than HMM/GMM specifically because the high-volatility regime's spread is much larger than the others', which Euclidean-distance clustering handles poorly.
-- **Overfitting regime count to one period** — validate stability across different date ranges before treating a specific `n_regimes` as settled.
-
-## Possible extensions
-
-**Implemented and measured:**
-
-- **A rolling momentum feature** (`data/features.py::compute_momentum`, opt-in via `window_momentum`) — originally listed here as a candidate; built and measured instead of left as a suggestion. Short version: helps HMM (+6pp) and GMM (+12pp) substantially, and makes HMM's result far less sensitive to random seed — but slightly *hurts* K-Means, consistent with its already-diagnosed equal-variance weakness. Full write-up, including why 60 trading days and why a 100-day window catastrophically fails, in [`docs/momentum_extension_results.md`](docs/momentum_extension_results.md):
-
-  ![Bar chart comparing baseline vs. momentum-extended accuracy for HMM, GMM, and K-Means](docs/images/momentum_extension.png)
-
-  Still opt-in only — the core pipeline stays exactly spec §5/§6.1 compliant unless `window_momentum` is explicitly set. Regenerate with `python docs/evaluate_momentum_extension.py`.
-
-**Not implemented — out of scope for this build:**
-
-- `sklearn.mixture.BayesianGaussianMixture` (Dirichlet-process prior) to infer the effective component count instead of sweeping `n_components` via BIC.
-- `ruptures`-based offline changepoint detection as an explicit cross-check against the online BOCPD output (the spec calls this out as a valuable complement; `ruptures` is in `requirements.txt` and ready to use, but no wrapper module is built here).
-- A streaming/pruned BOCPD implementation for very long or high-frequency series (current implementation is O(T²) time/memory by design, adequate for the single-asset daily-bar research-tool scope in [Scope](#scope--read-this-first)).
-- Validation against real market data — everything above is measured on synthetic data only (see [About the demo data](#about-the-demo-data)); the momentum feature in particular has not been checked for the same effect on real returns, which have fatter tails and more autocorrelation structure than the synthetic generator produces.
-
-## References
-
-- hmmlearn — https://hmmlearn.readthedocs.io
-- scikit-learn — https://scikit-learn.org/stable
-- ruptures — https://centre-borelli.github.io/ruptures-docs
-- Streamlit — https://docs.streamlit.io
-- Adams, R. P., & MacKay, D. J. C. (2007). "Bayesian Online Changepoint Detection." https://arxiv.org/abs/0710.3742
-- hildensia/bayesian_changepoint_detection (reference implementation) — https://github.com/hildensia/bayesian_changepoint_detection
+<div align="center">
+<sub>Built as a research/portfolio project exploring deep learning for microstructure alpha discovery.</sub>
+</div>

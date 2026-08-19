@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LOB-Alpha &mdash; Live Microstructure Alpha Dashboard</title>
+<meta name="description" content="Interactive dashboard for the LOB-Alpha microstructure alpha research pipeline: signal quality, model selection, and cost-aware backtest results, computed live.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <img src="assets/banner.png" alt="LOB-Alpha">
+  </header>
+
+  <div class="top-links">
+    <a href="https://github.com/Kartik281204/lob-alpha" target="_blank" rel="noopener">GitHub</a>
+    <a href="#" id="api-docs-link" target="_blank" rel="noopener">API Docs</a>
+    <a href="https://github.com/Kartik281204/lob-alpha#readme" target="_blank" rel="noopener">Full README</a>
+  </div>
+
+  <div class="status-bar" id="status-bar">
+    <span class="dot demo" id="status-dot"></span>
+    <span id="status-text">Loading&hellip;</span>
+  </div>
+
+  <div class="error-box" id="error-box"></div>
+
+  <section class="panel">
+    <div class="controls">
+      <div class="field">
+        <label for="n-steps">n_steps</label>
+        <input type="number" id="n-steps" min="500" max="20000" step="500" value="20000">
+      </div>
+      <div class="field">
+        <label for="seed">seed</label>
+        <input type="number" id="seed" min="0" value="7">
+      </div>
+      <div class="field" style="min-width: 130px;">
+        <label for="horizon">horizon</label>
+        <input type="number" id="horizon" min="5" max="500" value="50">
+      </div>
+      <div class="field" style="min-width: 130px;">
+        <label for="quantile">signal quantile</label>
+        <input type="number" id="quantile" min="0.01" max="0.49" step="0.01" value="0.1">
+      </div>
+      <div class="field" style="min-width: 170px;">
+        <label for="api-key">api key (if required)</label>
+        <input type="password" id="api-key" placeholder="only needed if the deploy is key-protected" autocomplete="off">
+      </div>
+      <button class="run-btn" id="run-btn">&#9654; Run Pipeline</button>
+    </div>
+    <p class="hint" id="run-hint">
+      Runs the real pipeline (simulate_lob &rarr; features &rarr; both models &rarr; backtest) with these
+      parameters. The published README uses n_steps=20,000, seed=7 &mdash; try other seeds to see how much
+      the result varies run to run, which is itself part of the honest story here. The API key field is
+      only needed if this deployment's operator enabled key protection (see DEPLOYMENT.md) &mdash;
+      entered here it's kept in this tab's sessionStorage only, never written into any file that gets
+      deployed, and cleared when the tab closes.
+    </p>
+  </section>
+
+  <section class="metrics-grid" id="metrics-grid"></section>
+
+  <section class="charts-grid">
+    <div class="panel chart-panel" id="chart-equity"></div>
+    <div class="charts-row-2">
+      <div class="panel chart-panel" id="chart-imbalance"></div>
+      <div class="panel chart-panel" id="chart-model-comparison"></div>
+    </div>
+    <div class="charts-row-2">
+      <div class="panel chart-panel" id="chart-prediction"></div>
+      <div class="panel chart-panel" id="chart-lob"></div>
+    </div>
+  </section>
+
+  <footer>
+    <p>
+      Educational / research project &mdash; not investment advice. Signal and backtest results come
+      from a synthetic limit order book (see <a href="https://github.com/Kartik281204/lob-alpha#readme">README</a>
+      for why). Frontend: static HTML/CSS/JS on Vercel &middot; Backend: FastAPI on Railway.
+    </p>
+  </footer>
+
+</div>
+
+<script src="config.js"></script>
+<script src="demo-data.js"></script>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

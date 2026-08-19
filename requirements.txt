@@ -1,15 +1,5 @@
-hmmlearn>=0.3.3
-scikit-learn>=1.8
-scipy>=1.11
-ruptures>=1.1
-streamlit>=1.55
-plotly>=6.0
-numpy>=1.26
-pandas>=2.2
-pytest>=8.0
-
-# Only needed to regenerate the charts in README.md (docs/generate_readme_visuals.py,
-# docs/evaluate_momentum_extension.py) and the brand assets (docs/generate_brand_assets.py).
-# Not a runtime dependency of the pipeline, models, labeling, evaluation, or dashboard.
-matplotlib>=3.8
-pillow>=10.0
+# Core -- everything needed to run the demo pipeline end to end offline.
+numpy>=1.24
+pandas>=2.0
+scikit-learn>=1.3
+matplotlib>=3.7

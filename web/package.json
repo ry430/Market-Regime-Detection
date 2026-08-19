@@ -1,0 +1,10 @@
+{
+  "name": "lob-alpha-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static dashboard for the LOB-Alpha pipeline. No build step, no framework, no dependencies -- deploys to Vercel as-is.",
+  "scripts": {
+    "test": "node charts.test.js",
+    "dev": "python3 -m http.server 3000"
+  }
+}

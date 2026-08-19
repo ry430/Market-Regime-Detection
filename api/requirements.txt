@@ -1,0 +1,12 @@
+# Self-contained requirements for the API service -- deliberately does NOT
+# include torch. The pipeline auto-falls-back to a scikit-learn MLP when
+# torch isn't installed (see src/models.py), which keeps the Railway image
+# small and the build fast for a public demo. If you want the API to serve
+# real LSTM/Transformer predictions instead of the MLP fallback, add
+# `-r ../requirements-torch.txt` here and expect a much larger image and
+# slower cold starts.
+fastapi>=0.111
+uvicorn[standard]>=0.30
+numpy>=1.26
+pandas>=2.1
+scikit-learn>=1.3
