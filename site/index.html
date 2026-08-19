@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Market Regime Detection — HMM, GMM, K-Means &amp; BOCPD compared</title>
+<meta name="description" content="Four statistical lenses on the same market history — Hidden Markov Models, Gaussian Mixture Models, K-Means, and Bayesian Online Change Point Detection — compared honestly, not averaged into one answer.">
+<link rel="icon" type="image/png" href="images/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <span class="wordmark">Market Regime Detection</span>
+    <!-- TODO before deploying: point this at your actual repo URL (or remove
+         the link entirely) — see site/README.md's pre-deploy checklist. -->
+    <a class="header-link" href="#run-it">Source & setup →</a>
+  </div>
+</header>
+
+<main>
+
+  <section class="hero">
+    <img class="hero-banner" src="images/banner.png" alt="Procedural illustration of a price path crossing four muted regime-colored zones">
+    <div class="wrap hero-copy">
+      <h1>Market Regime Detection</h1>
+      <p class="tagline">Four statistical lenses on the same market history — Hidden Markov Models, Gaussian Mixture Models, K-Means, and Bayesian Online Change Point Detection — compared honestly, not averaged into one answer.</p>
+      <div class="pills">
+        <span class="pill">Python 3.12+</span>
+        <span class="pill">hmmlearn · scikit-learn · Streamlit</span>
+        <span class="pill">39 tests passing</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap notice">
+    <p><strong>This page is a static results showcase</strong>, not the live interactive tool. Streamlit's reactive UI needs a persistent server process with WebSocket support — an architecture Vercel's serverless functions don't provide, so the actual dashboard runs elsewhere (Docker, Streamlit Community Cloud, Railway). Every chart below is real output from the codebase, generated once and checked in — not mocked for this page. See <a href="#run-it">Run it yourself</a> for the interactive version.</p>
+  </section>
+
+  <section class="wrap scope">
+    <h2>Scope — read this first</h2>
+    <ul>
+      <li>Not a trading signal to use without further validation — regime labels are descriptive/exploratory, not a proven predictive edge.</li>
+      <li>Not a claim that any one method is "the correct" classification — the four methods are different lenses on the same phenomenon, meant to be <em>compared</em>, not resolved into one ground truth. They disagree with each other below, and that's the point.</li>
+      <li>Not real-time — a research and analysis tool over historical data, meant to be refit periodically.</li>
+    </ul>
+  </section>
+
+  <section class="wrap figure-block">
+    <h2>Regime-shaded price history</h2>
+    <p class="figure-caption">Synthetic demo data — background shading is the HMM's regime call at each day, dotted lines are BOCPD-flagged changepoints.</p>
+    <img class="figure" src="images/hero_price_regimes.png" alt="Price chart shaded by HMM-detected regime, with BOCPD changepoints marked">
+  </section>
+
+  <section class="wrap stats-block">
+    <h2>Results at a glance</h2>
+    <p>Three classifiers, fit on the same feature matrix, the same day. They don't converge on the same picture.</p>
+    <div class="stat-cards">
+      <div class="stat-card">
+        <span class="stat-number" style="color:#1B7A4D">82%</span>
+        <span class="stat-label">HMM</span>
+        <span class="stat-detail">Best overall — temporal persistence resolves ambiguous days by borrowing context from neighbors.</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-number" style="color:#6B6862">70%</span>
+        <span class="stat-label">GMM</span>
+        <span class="stat-detail">Genuine soft-clustering posteriors, but no memory — more label churn than HMM by construction.</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-number" style="color:#ADA99F">46%</span>
+        <span class="stat-label">K-Means</span>
+        <span class="stat-detail">Hard clusters only; struggles where volatility genuinely differs a lot across regimes.</span>
+      </div>
+    </div>
+    <p class="figure-caption">Accuracy vs. synthetic ground truth. <code>bear</code> and <code>high_volatility</code> recover cleanly across all three (65–93% each); <code>bull</code> vs. <code>sideways</code> is the hardest distinction the default feature set can make — a single day's return is mostly noise relative to a modest drift edge.</p>
+    <img class="figure" src="images/model_comparison.png" alt="Bar chart of accuracy vs. synthetic ground truth, and a heatmap of pairwise Adjusted Rand Index between models">
+  </section>
+
+  <section class="wrap figure-block">
+    <h2>Cross-model comparison</h2>
+    <p class="figure-caption">HMM, GMM, and K-Means don't fully agree — that's the point, not a bug.</p>
+    <img class="figure" src="images/cross_model_comparison.png" alt="HMM, GMM, and K-Means regime calls on the same price series, stacked for comparison">
+  </section>
+
+  <section class="wrap figure-block">
+    <h2>How BOCPD finds the shifts</h2>
+    <p class="figure-caption">Run length resets ("sawtooth") mark where the return distribution shifted.</p>
+    <img class="figure" src="images/bocpd_mechanism.png" alt="BOCPD run-length sawtooth plot and changepoint probability signal">
+  </section>
+
+  <section class="wrap methods">
+    <h2>The four methods</h2>
+    <div class="method-grid">
+      <div class="method-card">
+        <h3>Hidden Markov Model</h3>
+        <p class="method-lib">hmmlearn.hmm.GaussianHMM</p>
+        <p>Models regimes as a first-order Markov chain with Gaussian emissions. Explicitly temporal — today's regime probability depends on yesterday's, giving output natural persistence.</p>
+      </div>
+      <div class="method-card">
+        <h3>Gaussian Mixture Model</h3>
+        <p class="method-lib">sklearn.mixture.GaussianMixture</p>
+        <p>Models the unconditional distribution as a mixture of Gaussians — no transition structure, so probabilities can flicker between adjacent days even when nothing really changed.</p>
+      </div>
+      <div class="method-card">
+        <h3>K-Means</h3>
+        <p class="method-lib">sklearn.cluster.KMeans</p>
+        <p>Hard clustering only, no native probabilities. The dashboard derives a heuristic soft assignment — explicitly flagged as uncalibrated, not a substitute for GMM's or HMM's genuine posteriors.</p>
+      </div>
+      <div class="method-card">
+        <h3>Bayesian Online Change Point Detection</h3>
+        <p class="method-lib">implemented directly — Adams &amp; MacKay (2007)</p>
+        <p>A different question from the other three: instead of classifying each day into one of k persistent types, it asks <em>when</em> the data-generating distribution changed.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap run-it" id="run-it">
+    <h2>Run it yourself</h2>
+    <p>The interactive dashboard — live model fitting, adjustable regime count, date-range and ticker selectors, the full cross-model agreement view — runs wherever a persistent Python server is welcome:</p>
+    <pre><code># Docker
+docker compose up --build
+# open http://localhost:8501
+
+# or locally
+pip install -r requirements.txt
+streamlit run dashboard/app.py</code></pre>
+    <p>Also deployable to Streamlit Community Cloud (point it at <code>dashboard/app.py</code>) or any Procfile-based platform (Render, Railway). Full instructions, the complete source tree, all 39 tests, and every chart-generation script are in the repository.</p>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Regime labels are descriptive/exploratory, not a proven predictive edge. See the repository's <code>README.md</code> for the full scope statement, known limitations, and references.</p>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -167,6 +167,11 @@ regime_detection/
 ├── examples/
 │   ├── generate_synthetic_data.py
 │   └── run_regime_detection_demo.py
+├── site/                        # static results showcase for Vercel (see Deployment § Vercel)
+│   ├── index.html                # self-contained, no build step, no JS framework
+│   ├── styles.css
+│   ├── images/                   # copies of the charts above, not symlinks (see site/README.md)
+│   └── README.md                 # Vercel deploy steps + pre-deploy checklist
 ├── .streamlit/config.toml       # theme + production server settings (see Deployment)
 ├── Dockerfile                   # see Deployment
 ├── docker-compose.yml           # ^
@@ -288,6 +293,12 @@ Two files cover most of these without platform-specific config:
 - **`Dockerfile`** — for anything that deploys directly from a container (Render, Fly.io, Cloud Run, ECS, plain Railway).
 
 Both respect `$PORT` if the platform injects one (Render/Railway/Cloud Run convention) and fall back to Streamlit's default (8501) otherwise — no platform-specific edits should be needed.
+
+### Vercel
+
+**Not for the interactive dashboard** — Vercel's deployment model is serverless functions (stateless, ephemeral, short execution windows) and static hosting; Streamlit needs a persistent server process with WebSocket support for its reactivity (`st.session_state`, live re-runs on interaction). This is a real architectural mismatch, not a missing config file — confirmed against the Streamlit community's own guidance while building this (their forum's own wording: Vercel "cannot serve Streamlit apps"), not assumed. A `vercel.json` that pretends otherwise would deploy something that looks fine until the first interaction breaks it.
+
+What Vercel *is* genuinely a good fit for: `site/` is a static, zero-build results showcase — the same charts as this README, real output, no server-side Python at request time. Root Directory = `site`, framework preset "Other," deploy. Full instructions and a pre-deploy checklist are in `site/README.md`. It links back to this section for the actual interactive tool rather than trying to replace it.
 
 ### What happens with zero manual setup
 
