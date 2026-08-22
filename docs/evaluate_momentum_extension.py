@@ -30,17 +30,18 @@ sys.path.insert(0, str(_PROJECT_ROOT))
 import warnings
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from data.loader import load_ohlcv
 from data.features import compute_features
-from models.hmm_model import HMMRegimeModel
+from data.loader import load_ohlcv
+from labeling.regime_labeler import BULL, SIDEWAYS, label_regimes
 from models.gmm_model import GMMRegimeModel
+from models.hmm_model import HMMRegimeModel
 from models.kmeans_model import KMeansRegimeModel
-from labeling.regime_labeler import label_regimes, BULL, SIDEWAYS
 
 # Same editorial style as docs/generate_readme_visuals.py, kept minimal and
 # duplicated rather than shared -- two scripts don't yet earn a shared style

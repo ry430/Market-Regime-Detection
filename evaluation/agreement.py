@@ -15,15 +15,15 @@ Cross-model agreement diagnostics (spec §6.8):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from itertools import combinations
-from typing import Dict, Sequence
 
 import numpy as np
 import pandas as pd
 from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
 
 
-def pairwise_agreement(label_sequences: Dict[str, np.ndarray]) -> pd.DataFrame:
+def pairwise_agreement(label_sequences: dict[str, np.ndarray]) -> pd.DataFrame:
     """
     label_sequences: {"hmm": array_of_labels, "gmm": ..., "kmeans": ...}
     (raw state indices OR string regime labels both work -- both metrics
@@ -56,15 +56,15 @@ def label_transition_points(labels: Sequence) -> np.ndarray:
     previous step -- the classification-side counterpart to BOCPD's
     explicit changepoints (spec §6.8).
     """
-    labels = np.asarray(labels)
-    if len(labels) < 2:
+    labels_arr = np.asarray(labels)
+    if len(labels_arr) < 2:
         return np.array([], dtype=int)
-    changed = labels[1:] != labels[:-1]
+    changed = labels_arr[1:] != labels_arr[:-1]
     return np.where(changed)[0] + 1  # +1: index of the NEW segment's first point
 
 
 def changepoint_agreement(
-    bocpd_changepoints: np.ndarray, model_transition_points: Dict[str, np.ndarray], tolerance: int = 5
+    bocpd_changepoints: np.ndarray, model_transition_points: dict[str, np.ndarray], tolerance: int = 5
 ) -> pd.DataFrame:
     """
     For each classification model, what fraction of its label-transition

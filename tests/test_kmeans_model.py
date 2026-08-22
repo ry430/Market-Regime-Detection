@@ -5,6 +5,8 @@ Phase 3 "done when" criteria (spec §12): passes the same synthetic
 recovery test as HMM/GMM; elbow/silhouette outputs are sane.
 """
 
+import itertools
+
 import numpy as np
 import pytest
 from sklearn.metrics import adjusted_rand_score, silhouette_score
@@ -51,7 +53,7 @@ def test_inertia_elbow_is_monotonically_non_increasing_in_k():
         inertias[k] = model.inertia()
 
     ks = sorted(inertias)
-    for a, b in zip(ks, ks[1:]):
+    for a, b in itertools.pairwise(ks):
         assert inertias[b] <= inertias[a] + 1e-6, "Inertia must never increase as k grows"
 
 

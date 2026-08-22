@@ -53,7 +53,6 @@ to get subtly wrong (and both did, in fact, need fixing during development
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 import numpy as np
 from scipy.special import gammaln
@@ -83,7 +82,7 @@ class NormalGammaParams:
     beta0: float = 1e-4
 
     @classmethod
-    def from_data(cls, x: np.ndarray, kappa0: float = 1.0, alpha0: float = 2.0) -> "NormalGammaParams":
+    def from_data(cls, x: np.ndarray, kappa0: float = 1.0, alpha0: float = 2.0) -> NormalGammaParams:
         """
         Build a weakly-informative prior SCALED to the data at hand via a
         quick empirical-Bayes variance estimate (a simple, standard fix for
@@ -123,7 +122,7 @@ class BOCPD:
     def __init__(
         self,
         hazard_rate: float = DEFAULT_CONFIG.bocpd_hazard_rate,
-        prior: Optional[NormalGammaParams] = None,
+        prior: NormalGammaParams | None = None,
         recent_window: int = 3,
     ):
         if not (0 < hazard_rate < 1):

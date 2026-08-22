@@ -6,6 +6,7 @@ synthetic piecewise-constant series fall within tolerance of the true ones.
 """
 
 import numpy as np
+import pytest
 
 from models.bayesian_changepoint import BOCPD, NormalGammaParams
 
@@ -76,12 +77,46 @@ def test_hazard_rate_controls_detection_sensitivity():
 
 
 def test_invalid_hazard_rate_rejected():
-    import pytest
-
     with pytest.raises(ValueError):
         BOCPD(hazard_rate=0.0)
     with pytest.raises(ValueError):
         BOCPD(hazard_rate=1.5)
+
+
+def test_negative_recent_window_rejected():
+    """Added during a coverage-driven refinement pass: this guard existed
+    alongside hazard_rate's (both validated in __init__) but only
+    hazard_rate had a test until now."""
+    with pytest.raises(ValueError, match="recent_window"):
+        BOCPD(hazard_rate=1 / 100, recent_window=-1)
+
+
+def test_empty_series_rejected():
+    with pytest.raises(ValueError):
+        BOCPD(hazard_rate=1 / 100).run(np.array([]))
+
+
+def test_numerical_underflow_falls_back_to_uniform_without_crashing():
+    """Line-level coverage-driven addition: the `total <= 0 or not
+    np.isfinite(total)` guard in BOCPD.run() is defensive-only ("cheap
+    insurance" per its own comment) and not naturally reachable with any
+    realistic input -- forcing it here via a mocked predictive density
+    (rather than skipping it as untestable) confirms the fallback actually
+    does what its comment claims: propagate a valid uniform distribution,
+    not a crash or a silent NaN."""
+    from unittest.mock import patch
+
+    x = np.array([0.01, 0.02, -0.01, 0.03])
+    with patch("models.bayesian_changepoint._student_t_pdf", return_value=np.array([0.0])):
+        result = BOCPD(hazard_rate=1 / 100).run(x)
+
+    assert np.all(np.isfinite(result["changepoint_prob"]))
+    assert np.all(np.isfinite(result["run_length_posterior"]))
+    # Every row of the posterior must still sum to 1 -- the whole point of
+    # falling back to an explicit uniform distribution instead of leaving
+    # a degenerate (all-zero, or NaN-producing) one in place.
+    for t in range(1, len(x) + 1):
+        np.testing.assert_allclose(result["run_length_posterior"][t, : t + 1].sum(), 1.0, atol=1e-9)
 
 
 def test_custom_prior_is_used():

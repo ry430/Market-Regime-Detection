@@ -11,10 +11,17 @@ import pandas as pd
 import pytest
 from sklearn.preprocessing import StandardScaler
 
-from models.hmm_model import HMMRegimeModel
+from labeling.regime_labeler import (
+    BEAR,
+    BULL,
+    HIGH_VOL,
+    SIDEWAYS,
+    build_state_to_label_map,
+    label_regimes,
+)
 from models.gmm_model import GMMRegimeModel
+from models.hmm_model import HMMRegimeModel
 from models.kmeans_model import KMeansRegimeModel
-from labeling.regime_labeler import label_regimes, build_state_to_label_map, BULL, BEAR, HIGH_VOL, SIDEWAYS
 
 
 def _make_four_regime_fixture(seed=0, n_per_regime=200):
@@ -62,9 +69,9 @@ def _make_four_regime_fixture(seed=0, n_per_regime=200):
 @pytest.mark.parametrize(
     "model_cls, kwargs",
     [
-        (HMMRegimeModel, dict(n_restarts=5)),
-        (GMMRegimeModel, dict()),
-        (KMeansRegimeModel, dict()),
+        (HMMRegimeModel, {"n_restarts": 5}),
+        (GMMRegimeModel, {}),
+        (KMeansRegimeModel, {}),
     ],
 )
 def test_labeling_recovers_known_regimes(model_cls, kwargs):
@@ -86,7 +93,7 @@ def test_labeling_recovers_known_regimes(model_cls, kwargs):
 
 
 def test_state_to_label_only_uses_known_labels():
-    X, returns, vol, timestamps, true_regime = _make_four_regime_fixture()
+    X, returns, vol, timestamps, _true_regime = _make_four_regime_fixture()
     model = GMMRegimeModel(n_regimes=4, random_state=42).fit(X)
     result = label_regimes(model, X, timestamps, returns, vol)
 
@@ -99,7 +106,7 @@ def test_labeling_is_identical_rule_across_models():
     """Spec §6.6: labels must mean the same thing regardless of which model
     produced them -- verified here by checking the SAME shared function is
     what each model output is routed through (not per-model logic)."""
-    X, returns, vol, timestamps, true_regime = _make_four_regime_fixture(seed=1)
+    X, returns, vol, timestamps, _true_regime = _make_four_regime_fixture(seed=1)
 
     hmm = HMMRegimeModel(n_regimes=4, n_restarts=5, random_state=1).fit(X)
     gmm = GMMRegimeModel(n_regimes=4, random_state=1).fit(X)

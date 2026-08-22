@@ -6,17 +6,17 @@ structurally different technique that does NOT implement RegimeModel
 """
 
 from .base import RegimeModel, RegimeResult
-from .hmm_model import HMMRegimeModel
-from .gmm_model import GMMRegimeModel
-from .kmeans_model import KMeansRegimeModel
 from .bayesian_changepoint import BOCPD, NormalGammaParams
+from .gmm_model import GMMRegimeModel
+from .hmm_model import HMMRegimeModel
+from .kmeans_model import KMeansRegimeModel
 
 __all__ = [
+    "BOCPD",
+    "GMMRegimeModel",
+    "HMMRegimeModel",
+    "KMeansRegimeModel",
+    "NormalGammaParams",
     "RegimeModel",
     "RegimeResult",
-    "HMMRegimeModel",
-    "GMMRegimeModel",
-    "KMeansRegimeModel",
-    "BOCPD",
-    "NormalGammaParams",
 ]

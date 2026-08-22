@@ -19,8 +19,6 @@ worth trying once this basic pipeline works.
 
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 from sklearn.mixture import GaussianMixture
 
@@ -34,19 +32,19 @@ class GMMRegimeModel(RegimeModel):
         n_regimes: int = DEFAULT_CONFIG.n_regimes,
         covariance_type: str = DEFAULT_CONFIG.gmm_covariance_type,
         n_init: int = DEFAULT_CONFIG.gmm_n_init,
-        random_state: Optional[int] = DEFAULT_CONFIG.seed,
+        random_state: int | None = DEFAULT_CONFIG.seed,
     ):
         self.n_regimes = n_regimes
         self.covariance_type = covariance_type
         self.n_init = n_init
         self.random_state = random_state
-        self.model_: Optional[GaussianMixture] = None
+        self.model_: GaussianMixture | None = None
 
     @property
     def probabilities_are_calibrated(self) -> bool:
         return True  # .predict_proba() gives genuine soft-clustering posteriors
 
-    def fit(self, X: np.ndarray) -> "GMMRegimeModel":
+    def fit(self, X: np.ndarray) -> GMMRegimeModel:
         self.model_ = GaussianMixture(
             n_components=self.n_regimes,
             covariance_type=self.covariance_type,
@@ -57,21 +55,24 @@ class GMMRegimeModel(RegimeModel):
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        self._check_fitted()
-        return self.model_.predict(X)
+        model = self._fitted_model()
+        return model.predict(X)
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
-        self._check_fitted()
-        return self.model_.predict_proba(X)
+        model = self._fitted_model()
+        return model.predict_proba(X)
 
     def bic(self, X: np.ndarray) -> float:
-        self._check_fitted()
-        return self.model_.bic(X)
+        model = self._fitted_model()
+        return model.bic(X)
 
     def aic(self, X: np.ndarray) -> float:
-        self._check_fitted()
-        return self.model_.aic(X)
+        model = self._fitted_model()
+        return model.aic(X)
 
-    def _check_fitted(self):
+    def _fitted_model(self) -> GaussianMixture:
+        """See HMMRegimeModel._fitted_model's docstring for why this returns
+        the narrowed model rather than just validating as a side effect."""
         if self.model_ is None:
             raise RuntimeError("GMMRegimeModel.fit(X) must be called before predict/predict_proba/bic/aic.")
+        return self.model_

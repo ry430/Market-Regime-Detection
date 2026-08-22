@@ -13,7 +13,6 @@ the columns are recognizable OHLCV.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Union
 
 import pandas as pd
 
@@ -35,7 +34,7 @@ def _normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def load_ohlcv(path: Union[str, Path], timestamp_col: str = "timestamp") -> pd.DataFrame:
+def load_ohlcv(path: str | Path, timestamp_col: str = "timestamp") -> pd.DataFrame:
     """
     Load an OHLCV CSV file and return a DataFrame indexed by a sorted,
     de-duplicated DatetimeIndex with columns: open, high, low, close, volume.

@@ -15,19 +15,19 @@ by this output.
 
 from __future__ import annotations
 
-from typing import Iterable, Optional
+from collections.abc import Iterable
 
 import numpy as np
 import pandas as pd
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
 
-from models.hmm_model import HMMRegimeModel
 from models.gmm_model import GMMRegimeModel
+from models.hmm_model import HMMRegimeModel
 
 
 def hmm_model_selection(
-    X: np.ndarray, candidate_n_regimes: Iterable[int], random_state: Optional[int] = None, **hmm_kwargs
+    X: np.ndarray, candidate_n_regimes: Iterable[int], random_state: int | None = None, **hmm_kwargs
 ) -> pd.DataFrame:
     rows = []
     for k in candidate_n_regimes:
@@ -37,7 +37,7 @@ def hmm_model_selection(
 
 
 def gmm_model_selection(
-    X: np.ndarray, candidate_n_regimes: Iterable[int], random_state: Optional[int] = None, **gmm_kwargs
+    X: np.ndarray, candidate_n_regimes: Iterable[int], random_state: int | None = None, **gmm_kwargs
 ) -> pd.DataFrame:
     rows = []
     for k in candidate_n_regimes:
@@ -47,7 +47,7 @@ def gmm_model_selection(
 
 
 def kmeans_model_selection(
-    X: np.ndarray, candidate_n_regimes: Iterable[int], random_state: Optional[int] = None, n_init: int = 10
+    X: np.ndarray, candidate_n_regimes: Iterable[int], random_state: int | None = None, n_init: int = 10
 ) -> pd.DataFrame:
     rows = []
     for k in candidate_n_regimes:
@@ -60,7 +60,7 @@ def kmeans_model_selection(
 
 
 def full_model_selection_report(
-    X: np.ndarray, candidate_n_regimes: Iterable[int] = range(2, 7), random_state: Optional[int] = None
+    X: np.ndarray, candidate_n_regimes: Iterable[int] = range(2, 7), random_state: int | None = None
 ) -> dict:
     """Convenience wrapper: run all three selection diagnostics, keyed by model name."""
     candidate_n_regimes = list(candidate_n_regimes)

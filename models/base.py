@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Dict, Optional
 
 import numpy as np
 import pandas as pd
@@ -25,10 +24,10 @@ class RegimeModel(ABC):
     """Common interface for HMM / GMM / K-Means regime classifiers."""
 
     n_regimes: int
-    random_state: Optional[int]
+    random_state: int | None
 
     @abstractmethod
-    def fit(self, X: np.ndarray) -> "RegimeModel":
+    def fit(self, X: np.ndarray) -> RegimeModel:
         """Fit the model on a standardized feature matrix (n_samples, n_features)."""
         raise NotImplementedError
 
@@ -68,7 +67,7 @@ class RegimeResult:
     raw_states: np.ndarray  # arbitrary state/cluster index per step, shape (n_samples,)
     labels: np.ndarray  # human-readable regime label per step ("bull"/"bear"/"high_volatility"/"sideways")
     probabilities: np.ndarray  # (n_samples, n_regimes); column j = P(raw state j) at each step
-    state_to_label: Dict[int, str]  # mapping used to produce `labels` from `raw_states` (spec §6.6)
+    state_to_label: dict[int, str]  # mapping used to produce `labels` from `raw_states` (spec §6.6)
     model_name: str
     n_regimes: int
     probabilities_are_calibrated: bool = True

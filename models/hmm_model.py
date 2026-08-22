@@ -17,7 +17,6 @@ output as a named regime.
 from __future__ import annotations
 
 import warnings
-from typing import List, Optional
 
 import numpy as np
 from hmmlearn.hmm import GaussianHMM
@@ -33,7 +32,7 @@ class HMMRegimeModel(RegimeModel):
         covariance_type: str = DEFAULT_CONFIG.hmm_covariance_type,
         n_iter: int = DEFAULT_CONFIG.hmm_n_iter,
         n_restarts: int = DEFAULT_CONFIG.hmm_n_restarts,
-        random_state: Optional[int] = DEFAULT_CONFIG.seed,
+        random_state: int | None = DEFAULT_CONFIG.seed,
     ):
         self.n_regimes = n_regimes
         self.covariance_type = covariance_type
@@ -41,15 +40,15 @@ class HMMRegimeModel(RegimeModel):
         self.n_restarts = n_restarts
         self.random_state = random_state
 
-        self.model_: Optional[GaussianHMM] = None
-        self.best_log_likelihood_: Optional[float] = None
-        self.restart_log_likelihoods_: List[float] = []
+        self.model_: GaussianHMM | None = None
+        self.best_log_likelihood_: float | None = None
+        self.restart_log_likelihoods_: list[float] = []
 
     @property
     def probabilities_are_calibrated(self) -> bool:
         return True  # forward-backward posterior -- a genuine P(state_t | all data)
 
-    def fit(self, X: np.ndarray) -> "HMMRegimeModel":
+    def fit(self, X: np.ndarray) -> HMMRegimeModel:
         rng = np.random.RandomState(self.random_state)
         # Each restart gets its own seed DERIVED from the base seed, so the
         # whole fit is reproducible given `random_state` while still
@@ -86,17 +85,17 @@ class HMMRegimeModel(RegimeModel):
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        self._check_fitted()
-        return self.model_.predict(X)  # Viterbi -- single most likely path
+        model = self._fitted_model()
+        return model.predict(X)  # Viterbi -- single most likely path
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
-        self._check_fitted()
-        return self.model_.predict_proba(X)  # forward-backward posterior
+        model = self._fitted_model()
+        return model.predict_proba(X)  # forward-backward posterior
 
     def score(self, X: np.ndarray) -> float:
         """Log-likelihood of X under the fitted model."""
-        self._check_fitted()
-        return self.model_.score(X)
+        model = self._fitted_model()
+        return model.score(X)
 
     def bic(self, X: np.ndarray) -> float:
         """
@@ -105,11 +104,11 @@ class HMMRegimeModel(RegimeModel):
         n_params counts free transition probabilities, means, and
         covariance parameters.
         """
-        self._check_fitted()
+        model = self._fitted_model()
         n_samples, n_features = X.shape
         k = self.n_regimes
 
-        ll = self.model_.score(X)
+        ll = model.score(X)
 
         n_trans = k * (k - 1)  # k rows of the transition matrix, each summing to 1
         n_start = k - 1  # initial-state distribution, sums to 1
@@ -129,6 +128,12 @@ class HMMRegimeModel(RegimeModel):
         n_params = n_trans + n_start + n_means + n_cov
         return -2 * ll + n_params * np.log(n_samples)
 
-    def _check_fitted(self):
+    def _fitted_model(self) -> GaussianHMM:
+        """Returns self.model_, narrowed to non-None -- a type checker can't
+        trace a bare `if self.model_ is None: raise` guard across the call
+        boundary back into predict()/score()/etc, but it can trace a
+        narrowed return type. Also just shorter at every call site than
+        repeating `self.model_` after a separate validation call."""
         if self.model_ is None:
             raise RuntimeError("HMMRegimeModel.fit(X) must be called before predict/predict_proba/score/bic.")
+        return self.model_

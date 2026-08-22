@@ -21,22 +21,22 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
-import matplotlib.font_manager as fm
 import numpy as np
 import pandas as pd
 from matplotlib.patches import Patch
 
-from data.loader import load_ohlcv
 from data.features import compute_features
-from models.hmm_model import HMMRegimeModel
-from models.gmm_model import GMMRegimeModel
-from models.kmeans_model import KMeansRegimeModel
-from models.bayesian_changepoint import BOCPD
-from labeling.regime_labeler import label_regimes, REGIME_LABELS
+from data.loader import load_ohlcv
 from evaluation.agreement import pairwise_agreement
+from labeling.regime_labeler import REGIME_LABELS, label_regimes
+from models.bayesian_changepoint import BOCPD
+from models.gmm_model import GMMRegimeModel
+from models.hmm_model import HMMRegimeModel
+from models.kmeans_model import KMeansRegimeModel
 
 OUT_DIR = Path(__file__).resolve().parent / "images"
 DATA_PATH = _PROJECT_ROOT / "data" / "synthetic_broad_market.csv"
@@ -137,7 +137,7 @@ def main():
 
     data = load_ohlcv(DATA_PATH)
     train_end = data.index[int(len(data) * 0.6)]
-    X, scaler, ff = compute_features(data, window_vol=20, train_end=str(train_end))
+    X, _scaler, ff = compute_features(data, window_vol=20, train_end=str(train_end))
     timestamps = ff.index
     returns = ff["log_return"].values
     vol = ff["volatility"].values
@@ -307,7 +307,7 @@ def fig_model_comparison(results, accuracy):
         mat.loc[row["model_a"], row["model_b"]] = row["adjusted_rand_score"]
         mat.loc[row["model_b"], row["model_a"]] = row["adjusted_rand_score"]
 
-    im = ax2.imshow(mat.values, cmap="Greens", vmin=0, vmax=1)
+    ax2.imshow(mat.values, cmap="Greens", vmin=0, vmax=1)
     ax2.set_xticks(range(3)); ax2.set_xticklabels(names)
     ax2.set_yticks(range(3)); ax2.set_yticklabels(names)
     for i in range(3):

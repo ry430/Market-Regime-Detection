@@ -13,8 +13,6 @@ dashboard (spec §6.6).
 
 from __future__ import annotations
 
-from typing import Dict
-
 import numpy as np
 import pandas as pd
 
@@ -55,7 +53,7 @@ def build_state_to_label_map(
     returns: np.ndarray,
     volatility: np.ndarray,
     high_vol_percentile: float = DEFAULT_CONFIG.high_vol_percentile,
-) -> Dict[int, str]:
+) -> dict[int, str]:
     """
     Implements the classification rule from spec §6.6, applied to one
     model's fitted output at a time:
@@ -74,7 +72,7 @@ def build_state_to_label_map(
     summary = _state_summary(raw_states, returns, volatility)
     vol_threshold = np.percentile(volatility, high_vol_percentile)
 
-    state_to_label: Dict[int, str] = {}
+    state_to_label: dict[int, str] = {}
     remaining = summary.copy()
 
     # Step 1: high-volatility states, by the GLOBAL volatility percentile --

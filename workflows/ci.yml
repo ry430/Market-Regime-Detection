@@ -1,14 +1,52 @@
 name: CI
 
-on:
+# Three jobs on every push and PR:
+#   lint  -- ruff, mypy, pip-audit (dev-only tooling, see pyproject.toml's
+#            [project.optional-dependencies] "dev" extra -- none of this
+#            runs at app runtime, only here and during manual development)
+#   test  -- the test suite (with coverage) across Python 3.10-3.12, the
+#            end-to-end demo script, and a dashboard smoke test
+#   docker -- build the image and confirm the health endpoint responds
+# This is the automated version of the manual fresh-clone validation used
+# throughout this project's development -- see README.md § Testing.
+#
+# Note on Python versions: this environment's own development and testing
+# only ran on 3.12 (see README.md's Python badge) -- 3.10/3.11 are declared
+# supported (pyproject.toml requires-python >=3.10) but this matrix is
+# their first ACTUAL verification. If they fail here, trust this over the
+# badge/pyproject.toml claim and narrow requires-python accordingly.
+
+"on":
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dev dependencies
+        run: pip install -e ".[dev]"
+
+      - name: ruff
+        run: ruff check .
+
+      - name: mypy
+        run: mypy --ignore-missing-imports config.py data/ models/ labeling/ evaluation/ dashboard/ examples/ docs/ tests/
+
+      - name: pip-audit
+        run: pip-audit -r requirements.txt
+
   test:
-    name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -25,36 +63,46 @@ jobs:
           cache: "pip"
 
       - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run test suite with coverage
+        run: pip install pytest-cov && pytest tests/ -v --cov=config --cov=data --cov=models --cov=labeling --cov=evaluation --cov-report=term-missing
+
+      - name: Generate synthetic demo data
+        run: python examples/generate_synthetic_data.py
+
+      - name: Run end-to-end demo script
+        run: python examples/run_regime_detection_demo.py
+
+      - name: Dashboard smoke test
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          python -c "
+          from streamlit.testing.v1 import AppTest
+          at = AppTest.from_file('dashboard/app.py', default_timeout=120)
+          at.run()
+          if at.exception:
+              raise SystemExit(f'Dashboard raised: {at.exception}')
+          print('Dashboard smoke test OK')
+          "
 
-      - name: Lint with ruff
-        run: ruff check src tests api
-
-      - name: Run fast test suite
-        run: pytest -m "not slow" -v
-
-      - name: Run full pipeline smoke test
-        run: pytest -m "slow" -v
-
-  torch-smoke-test:
-    name: Smoke test with real PyTorch models
+  docker:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: "pip"
+      - name: Build image
+        run: docker build -t market-regime-detection:ci .
 
-      - name: Install dependencies (with torch, CPU-only)
+      - name: Run container and check health endpoint
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-torch.txt --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
-          pip install pytest
-
-      - name: Run model tests against real LSTM/Transformer
-        run: pytest tests/test_models.py -v
+          docker run -d --name regime-ci -p 8501:8501 market-regime-detection:ci
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:8501/_stcore/health; then
+              echo "Healthy"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Container never became healthy" >&2
+          docker logs regime-ci
+          exit 1

@@ -18,7 +18,6 @@ entropy") -- set it explicitly for a reproducible run.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -48,7 +47,7 @@ class RegimeDetectionConfig:
     high_vol_percentile: float = 75  # Volatility percentile threshold for the high-volatility label
 
     # --- Reproducibility ---
-    seed: Optional[int] = None  # Reproducibility seed; set explicitly and log it with every run (spec §9)
+    seed: int | None = None  # Reproducibility seed; set explicitly and log it with every run (spec §9)
 
 
 DEFAULT_CONFIG = RegimeDetectionConfig()

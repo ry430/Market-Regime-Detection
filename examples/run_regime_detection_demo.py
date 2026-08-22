@@ -22,14 +22,18 @@ sys.path.insert(0, str(_PROJECT_ROOT))
 import numpy as np
 import pandas as pd
 
-from data.loader import load_ohlcv
 from data.features import compute_features
-from models.hmm_model import HMMRegimeModel
-from models.gmm_model import GMMRegimeModel
-from models.kmeans_model import KMeansRegimeModel
-from models.bayesian_changepoint import BOCPD
+from data.loader import load_ohlcv
+from evaluation.agreement import (
+    changepoint_agreement,
+    label_transition_points,
+    pairwise_agreement,
+)
 from labeling.regime_labeler import label_regimes
-from evaluation.agreement import pairwise_agreement, label_transition_points, changepoint_agreement
+from models.bayesian_changepoint import BOCPD
+from models.gmm_model import GMMRegimeModel
+from models.hmm_model import HMMRegimeModel
+from models.kmeans_model import KMeansRegimeModel
 
 DATA_PATH = _PROJECT_ROOT / "data" / "synthetic_broad_market.csv"
 SEED = 42
@@ -49,7 +53,7 @@ def main():
     print(f"  {len(data)} bars, {data.index.min().date()} .. {data.index.max().date()}")
 
     train_end = data.index[int(len(data) * 0.6)]
-    X, scaler, feature_frame = compute_features(data, window_vol=20, train_end=str(train_end))
+    X, _scaler, feature_frame = compute_features(data, window_vol=20, train_end=str(train_end))
     timestamps = feature_frame.index
     returns = feature_frame["log_return"].values
     volatility = feature_frame["volatility"].values

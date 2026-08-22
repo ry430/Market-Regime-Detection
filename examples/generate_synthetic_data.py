@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -112,14 +112,24 @@ def _simulate_one_series(start_price: float, seed: int, segments=REGIME_SEGMENTS
     )
 
 
-TICKERS = {
-    "synthetic_broad_market.csv": dict(start_price=100.0, seed=42),
-    "synthetic_tech_sector.csv": dict(start_price=50.0, seed=7),
-    "synthetic_defensive_sector.csv": dict(start_price=75.0, seed=123),
+class _TickerParams(TypedDict):
+    """Explicit per-key types so mypy doesn't unify start_price (float) and
+    seed (int) into one common value type across the TICKERS dict below --
+    which would silently break the seed: int parameter when unpacked via
+    _simulate_one_series(**kwargs)."""
+
+    start_price: float
+    seed: int
+
+
+TICKERS: dict[str, _TickerParams] = {
+    "synthetic_broad_market.csv": {"start_price": 100.0, "seed": 42},
+    "synthetic_tech_sector.csv": {"start_price": 50.0, "seed": 7},
+    "synthetic_defensive_sector.csv": {"start_price": 75.0, "seed": 123},
 }
 
 
-def main(output_dir: Optional[Path] = None) -> Path:
+def main(output_dir: Path | None = None) -> Path:
     """Generate all demo tickers into `output_dir` (default: the project's
     data/ folder). Returns the directory actually written to -- used both
     by the CLI (`python examples/generate_synthetic_data.py`) and by

@@ -14,8 +14,6 @@ are expected to check that flag and present it accordingly.
 
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 from scipy.special import softmax
 from sklearn.cluster import KMeans
@@ -29,7 +27,7 @@ class KMeansRegimeModel(RegimeModel):
         self,
         n_regimes: int = DEFAULT_CONFIG.n_regimes,
         n_init: int = DEFAULT_CONFIG.kmeans_n_init,
-        random_state: Optional[int] = DEFAULT_CONFIG.seed,
+        random_state: int | None = DEFAULT_CONFIG.seed,
         softmax_temperature: float = 1.0,
     ):
         self.n_regimes = n_regimes
@@ -39,13 +37,13 @@ class KMeansRegimeModel(RegimeModel):
         # heuristic probabilities are -- it never changes predict()'s hard
         # labels. Smaller -> closer to one-hot; larger -> flatter.
         self.softmax_temperature = softmax_temperature
-        self.model_: Optional[KMeans] = None
+        self.model_: KMeans | None = None
 
     @property
     def probabilities_are_calibrated(self) -> bool:
         return False  # heuristic softmax-over-distance, not a real posterior
 
-    def fit(self, X: np.ndarray) -> "KMeansRegimeModel":
+    def fit(self, X: np.ndarray) -> KMeansRegimeModel:
         # n_init is set EXPLICITLY (not left to the library default) because
         # sklearn's default n_init behavior has changed across versions --
         # spec §6.4.
@@ -58,20 +56,23 @@ class KMeansRegimeModel(RegimeModel):
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        self._check_fitted()
-        return self.model_.predict(X)
+        model = self._fitted_model()
+        return model.predict(X)
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         """Heuristic soft assignment: softmax(-distance_to_centroid / temperature).
         NOT a calibrated probability -- see class docstring and spec §6.4."""
-        self._check_fitted()
-        distances = self.model_.transform(X)  # (n_samples, n_regimes), distance to each centroid
+        model = self._fitted_model()
+        distances = model.transform(X)  # (n_samples, n_regimes), distance to each centroid
         return softmax(-distances / self.softmax_temperature, axis=1)
 
     def inertia(self) -> float:
-        self._check_fitted()
-        return self.model_.inertia_
+        model = self._fitted_model()
+        return model.inertia_
 
-    def _check_fitted(self):
+    def _fitted_model(self) -> KMeans:
+        """See HMMRegimeModel._fitted_model's docstring for why this returns
+        the narrowed model rather than just validating as a side effect."""
         if self.model_ is None:
             raise RuntimeError("KMeansRegimeModel.fit(X) must be called before predict/predict_proba/inertia.")
+        return self.model_

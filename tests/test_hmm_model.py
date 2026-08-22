@@ -70,6 +70,35 @@ def test_bic_is_finite():
     assert np.isfinite(bic)
 
 
+def test_score_matches_best_log_likelihood():
+    """The public .score() wrapper was only ever exercised indirectly
+    (bic() calls the fitted model's .score() internally too) -- added
+    during a coverage-driven refinement pass to call it directly."""
+    X, _ = _make_synthetic_2regime_hmm_data(n_samples=200, seed=6)
+    model = HMMRegimeModel(n_regimes=2, n_restarts=2, random_state=6).fit(X)
+    assert model.score(X) == pytest.approx(model.best_log_likelihood_)
+
+
+@pytest.mark.parametrize("covariance_type", ["full", "diag", "tied", "spherical"])
+def test_bic_covariance_type_branches(covariance_type):
+    """bic()'s n_cov calculation has a distinct formula per covariance_type
+    (spec §6.2); only "full" (the default used everywhere else in this
+    file) was ever exercised until this test -- added during a
+    coverage-driven refinement pass."""
+    X, _ = _make_synthetic_2regime_hmm_data(n_samples=200, seed=4)
+    model = HMMRegimeModel(n_regimes=2, covariance_type=covariance_type, n_restarts=2, random_state=4).fit(X)
+    bic = model.bic(X)
+    assert np.isfinite(bic)
+
+
+def test_bic_rejects_unrecognized_covariance_type():
+    X, _ = _make_synthetic_2regime_hmm_data(n_samples=100, seed=5)
+    model = HMMRegimeModel(n_regimes=2, n_restarts=2, random_state=5).fit(X)
+    model.covariance_type = "not_a_real_type"  # bypass hmmlearn's own validation to reach bic()'s branch directly
+    with pytest.raises(ValueError, match="Unrecognized covariance_type"):
+        model.bic(X)
+
+
 def test_bic_prefers_true_regime_count_over_far_larger_k():
     """
     BIC's complexity penalty should favor the true 2-regime structure over

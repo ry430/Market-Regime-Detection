@@ -31,14 +31,18 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from config import DEFAULT_CONFIG
-from data.loader import load_ohlcv
 from data.features import compute_features
-from models.hmm_model import HMMRegimeModel
-from models.gmm_model import GMMRegimeModel
-from models.kmeans_model import KMeansRegimeModel
+from data.loader import load_ohlcv
+from evaluation.agreement import (
+    changepoint_agreement,
+    label_transition_points,
+    pairwise_agreement,
+)
+from labeling.regime_labeler import REGIME_LABELS, label_regimes
 from models.bayesian_changepoint import BOCPD
-from labeling.regime_labeler import label_regimes, REGIME_LABELS
-from evaluation.agreement import pairwise_agreement, label_transition_points, changepoint_agreement
+from models.gmm_model import GMMRegimeModel
+from models.hmm_model import HMMRegimeModel
+from models.kmeans_model import KMeansRegimeModel
 
 REGIME_FILL_COLORS = {
     "bull": "rgba(46, 160, 67, 0.18)",
@@ -88,15 +92,15 @@ def _plot_probabilities(st, result, timestamps: pd.DatetimeIndex) -> None:
         fig.add_trace(
             go.Scatter(
                 x=timestamps, y=y, mode="lines", name=label, stackgroup="one",
-                line=dict(width=0.5, color=REGIME_LINE_COLORS[label]),
+                line={"width": 0.5, "color": REGIME_LINE_COLORS[label]},
             )
         )
     calibration_note = "" if result.probabilities_are_calibrated else " (heuristic, not calibrated)"
     fig.update_layout(
         height=320,
-        margin=dict(t=30, b=10),
+        margin={"t": 30, "b": 10},
         yaxis_title=f"P(regime){calibration_note}",
-        legend=dict(orientation="h"),
+        legend={"orientation": "h"},
     )
     st.plotly_chart(fig, width='stretch')
 
@@ -182,7 +186,7 @@ def main():
 
         try:
             data = _load_data(data_path)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 -- intentional: a user-supplied path can fail in ways load_ohlcv doesn't enumerate (missing file, bad columns, unparseable dates, ...); the UI's job here is to show *something* readable and stop, not to crash on whichever one it wasn't specifically catching
             st.error(f"Could not load '{data_path}': {e}")
             st.stop()
 
@@ -214,7 +218,7 @@ def main():
         st.stop()
     train_end = data_view.index[train_end_idx]
 
-    X, scaler, feature_frame = compute_features(data_view, window_vol=window_vol, train_end=str(train_end))
+    X, _scaler, feature_frame = compute_features(data_view, window_vol=window_vol, train_end=str(train_end))
     timestamps = feature_frame.index
     returns = feature_frame["log_return"].values
     vol = feature_frame["volatility"].values
@@ -242,7 +246,7 @@ def main():
     result = results[shade_model]
 
     fig_price = go.Figure()
-    fig_price.add_trace(go.Scatter(x=price.index, y=price.values, mode="lines", name="Close", line=dict(color="#1f77b4")))
+    fig_price.add_trace(go.Scatter(x=price.index, y=price.values, mode="lines", name="Close", line={"color": "#1f77b4"}))
     _shade_regimes(fig_price, timestamps, result.labels)
 
     if show_bocpd and bocpd_result is not None:
@@ -250,7 +254,7 @@ def main():
         for idx in cp_idx:
             fig_price.add_vline(x=timestamps[idx], line_dash="dot", line_color="black", opacity=0.5)
 
-    fig_price.update_layout(height=420, margin=dict(t=30, b=10), legend=dict(orientation="h"))
+    fig_price.update_layout(height=420, margin={"t": 30, "b": 10}, legend={"orientation": "h"})
     st.plotly_chart(fig_price, width='stretch')
 
     legend_html = " &nbsp;&nbsp; ".join(

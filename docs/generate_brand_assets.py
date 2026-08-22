@@ -33,6 +33,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -126,7 +127,7 @@ def _draw(path: np.ndarray, band_image: np.ndarray, figsize, lw: float, margin_f
     composited = np.clip(band_image + grain[:, :, None], 0, 1)
 
     ax.imshow(
-        composited, extent=[-x_pad, n - 1 + x_pad, path.min() - y_pad, path.max() + y_pad],
+        composited, extent=(-x_pad, n - 1 + x_pad, path.min() - y_pad, path.max() + y_pad),
         aspect="auto", origin="lower", zorder=0, interpolation="bilinear",
     )
     ax.plot(np.arange(n), path, color=INK, lw=lw, solid_capstyle="round", zorder=2)
@@ -162,7 +163,7 @@ def make_banner():
     ]
     path = _organic_path(2000, segment_specs, seed=7)
     band_image = _soft_band_image(width_px=1600, height_px=800, n_segments=4)
-    fig, ax = _draw(path, band_image, figsize=(12.8, 6.4), lw=2.6)
+    fig, _ax = _draw(path, band_image, figsize=(12.8, 6.4), lw=2.6)
     _save(fig, OUT_DIR / "banner")
     plt.close(fig)
 
@@ -176,7 +177,7 @@ def make_icon():
     ]
     path = _organic_path(120, segment_specs, seed=11)
     band_image = _soft_band_image(width_px=800, height_px=800, n_segments=2, bandwidth=0.14)
-    fig, ax = _draw(path, band_image, figsize=(6.4, 6.4), lw=5.0, margin_frac=0.22)
+    fig, _ax = _draw(path, band_image, figsize=(6.4, 6.4), lw=5.0, margin_frac=0.22)
     _save(fig, OUT_DIR / "icon")
     plt.close(fig)
 
