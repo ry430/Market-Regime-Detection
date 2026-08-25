@@ -65,8 +65,17 @@ line-length = 120
 # patterns -- overriding it made things worse, not better.
 
 [tool.mypy]
-python_version = "3.10"
 ignore_missing_imports = true
 # hmmlearn, sklearn, scipy, and plotly either ship incomplete stubs or none
 # at all -- ignore_missing_imports avoids false positives from that, not
 # from anything in this project's own code.
+#
+# No explicit python_version pin here, deliberately -- found the hard way:
+# pinning it to "3.10" (to match requires-python) makes mypy fail on
+# numpy's OWN stub file, not this project's code, once numpy ships a
+# version whose .pyi uses Python 3.12+ syntax (PEP 695 `type X = ...`
+# aliases) -- numpy 2.5.2 already does. mypy defaults to the version of
+# the interpreter running it, which sidesteps that entirely. This isn't a
+# substitute for real cross-version testing -- that's what the CI test
+# job's 3.10/3.11/3.12 matrix is for, running actual code, not mypy's
+# static analysis of it.

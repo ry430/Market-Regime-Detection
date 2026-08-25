@@ -258,7 +258,7 @@ pytest tests/ -v
 
 All tests use synthetic data with known ground truth (no network dependency), per the spec's own testing strategy. Current coverage on the core library (`config.py`, `data/`, `models/`, `labeling/`, `evaluation/`) is 99% — the only gap is four `raise NotImplementedError` lines inside `RegimeModel`'s abstract methods, which Python's ABC machinery makes permanently uncallable (every concrete subclass overrides them; the class can't be instantiated directly), not a real hole.
 
-**Static analysis**, run manually during development and enforced in CI (see below): `ruff check .` (0 issues) and `mypy` (0 issues) across the whole project, `pip-audit -r requirements.txt` (no known vulnerabilities in any dependency). Dev-only tooling — `pip install -e ".[dev]"` to get all three locally; none of it is a runtime dependency of the app itself.
+**Static analysis**, run manually during development and enforced in CI (see below): `ruff check .` (0 issues) and `mypy` (0 issues) across the whole project, `pip-audit -r requirements.txt` (no known vulnerabilities in any dependency). Dev-only tooling — `pip install -e ".[dev]"` to get all three locally; none of it is a runtime dependency of the app itself. `pyproject.toml`'s `[tool.mypy]` deliberately doesn't pin `python_version` — an earlier attempt at pinning it to `"3.10"` (to match `requires-python`) made mypy fail on numpy's *own* stub file once pip resolved numpy 2.5.2, not on anything in this project; numpy's stubs had started using Python 3.12+ syntax internally. Caught by testing the dev install in an isolated venv rather than assuming a config change was safe just because it matched intent.
 
 ## Deployment
 
