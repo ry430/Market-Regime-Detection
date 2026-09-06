@@ -161,7 +161,8 @@ regime_detection/
 │   ├── momentum_extension_results.md  # ^ output of the above
 │   ├── visual_asset_prompts.md        # image-gen prompts for the banner/icon (for external AI tools)
 │   ├── generate_brand_assets.py       # builds the banner/icon as procedural vector art instead
-│   ├── brand/                         # ^ output of the above (banner.png/svg, icon.png/svg)
+│   ├── screenshot_site.py             # renders site/ to docs/images/site_preview.png (needs wkhtmltoimage)
+│   ├── brand/                         # ^ generate_brand_assets.py's output (banner.png/svg, icon.png/svg)
 │   └── images/
 ├── tests/                         # see Testing
 ├── examples/
@@ -249,20 +250,40 @@ All defaults live in `config.py` (`DEFAULT_CONFIG`) and are individually overrid
 pytest tests/ -v
 ```
 
-80 tests across 9 files, covering:
-- **`test_features.py`** — known-value checks for returns/volatility, and an explicit no-lookahead-bias test (mutating future data must not change past feature values). Includes the opt-in momentum feature: off by default, correct known-value/no-lookahead behavior when enabled.
-- **`test_hmm_model.py`**, **`test_gmm_model.py`**, **`test_kmeans_model.py`** — synthetic recovery tests against known ground truth (via `adjusted_rand_score`, since raw state indices are arbitrary), plus `predict_proba` shape/normalization and BIC/AIC/silhouette sanity checks across every covariance-type branch, not just the default.
-- **`test_bayesian_changepoint.py`** — detected changepoints on a synthetic piecewise-constant series land within tolerance of the true ones; no majority of false positives on stationary noise; run-length posterior sums to 1 at every step; a mocked-underflow test confirming the numerical fallback guard actually produces a valid distribution instead of just existing as a comment.
-- **`test_labeling.py`** — synthetic bull/bear/high-vol/sideways segments get the correct label across all three models via the one shared labeling function.
-- **`test_loader.py`**, **`test_evaluation.py`**, **`test_base.py`** — added during a coverage-driven refinement pass once `pytest-cov` made the gaps visible: `data/loader.py` sat at 23% (every other test builds a DataFrame in memory, never touching the actual CSV-reading/validation path) and `evaluation/*.py` sat at 0% (the spec's own file list, §4/§10, doesn't name a test file for it — a defensible choice until there's a coverage number making the gap concrete instead of theoretical). None of these three are in the spec's originally-listed 6 test files; each addition is documented as such in its own file rather than presented as if it were always part of the plan.
+**80 tests · 9 files · 99% coverage on the core library · 0 lint/type issues · 0 known dependency vulnerabilities.** All synthetic data with known ground truth — no network dependency, per the spec's own testing strategy.
 
-All tests use synthetic data with known ground truth (no network dependency), per the spec's own testing strategy. Current coverage on the core library (`config.py`, `data/`, `models/`, `labeling/`, `evaluation/`) is 99% — the only gap is four `raise NotImplementedError` lines inside `RegimeModel`'s abstract methods, which Python's ABC machinery makes permanently uncallable (every concrete subclass overrides them; the class can't be instantiated directly), not a real hole.
+| File | Covers |
+|---|---|
+| `test_features.py` | Known-value checks for returns/volatility; an explicit no-lookahead-bias test (mutating future data must not change past values); the opt-in momentum feature (off by default, correct when enabled). |
+| `test_hmm_model.py`, `test_gmm_model.py`, `test_kmeans_model.py` | Synthetic recovery against known ground truth (`adjusted_rand_score`, since raw state indices are arbitrary); `predict_proba` shape/normalization; BIC/AIC/silhouette sanity checks across every covariance-type branch, not just the default. |
+| `test_bayesian_changepoint.py` | Detected changepoints land within tolerance on a synthetic piecewise-constant series; no majority of false positives on stationary noise; run-length posterior sums to 1 at every step; a mocked-underflow test confirming the numerical fallback guard produces a valid distribution, not just a comment claiming it would. |
+| `test_labeling.py` | Synthetic bull/bear/high-vol/sideways segments get the correct label across all three models via the one shared labeling function. |
+| `test_loader.py`, `test_evaluation.py`, `test_base.py` | Added during a coverage-driven refinement pass, once `pytest-cov` made the gaps concrete: `data/loader.py` sat at 23% (every other test builds a DataFrame in memory, never touching the real CSV-reading/validation path) and `evaluation/*.py` sat at 0% (not in the spec's originally-listed 6 test files, §4/§10 — defensible until there was a number making the gap visible instead of theoretical). |
 
-**Static analysis**, run manually during development and enforced in CI (see below): `ruff check .` (0 issues) and `mypy` (0 issues) across the whole project, `pip-audit -r requirements.txt` (no known vulnerabilities in any dependency). Dev-only tooling — `pip install -e ".[dev]"` to get all three locally; none of it is a runtime dependency of the app itself. `pyproject.toml`'s `[tool.mypy]` deliberately doesn't pin `python_version` — an earlier attempt at pinning it to `"3.10"` (to match `requires-python`) made mypy fail on numpy's *own* stub file once pip resolved numpy 2.5.2, not on anything in this project; numpy's stubs had started using Python 3.12+ syntax internally. Caught by testing the dev install in an isolated venv rather than assuming a config change was safe just because it matched intent.
+The only uncovered lines in the core library are four `raise NotImplementedError` statements inside `RegimeModel`'s abstract methods — Python's ABC machinery makes them permanently uncallable (every concrete subclass overrides them; the class can't be instantiated directly), not a real gap.
+
+**Static analysis**, run manually during development and enforced in CI: `ruff check .`, `mypy`, `pip-audit -r requirements.txt` — all dev-only tooling (`pip install -e ".[dev]"`), none of it a runtime dependency of the app.
+
+> **A config change that looked safe and wasn't, caught by testing the install rather than trusting the intent behind it:** `pyproject.toml`'s `[tool.mypy]` originally pinned `python_version = "3.10"` to match `requires-python`. That made mypy fail on numpy's *own* stub file, not this project's code, once pip resolved numpy 2.5.2 — numpy's stubs had started using Python 3.12+ syntax internally. The fix was to drop the pin, not cap numpy's version to dodge it (holding back a real dependency to satisfy a type-checker's parsing quirk would have been the wrong trade). mypy now defaults to the interpreter's own version; real cross-version compatibility is CI's `test` job's job, running actual code across 3.10–3.12, not mypy's static analysis of it.
 
 ## Deployment
 
-The dashboard (`dashboard/app.py`) is the deployable artifact. Three ways to run it outside a local `streamlit run`, in increasing order of "someone else's infrastructure":
+Two genuinely different artifacts deploy to two genuinely different places — worth seeing as a map before the details:
+
+```mermaid
+flowchart LR
+    Core["Core library<br/>data · models · labeling · evaluation"]
+    Core -->|imported live, every request| Dash["Interactive dashboard<br/>dashboard/app.py"]
+    Core -->|imported live, every request| Lib["pip install -e .<br/>(as a library)"]
+    Core -.->|charts generated once,<br/>checked into git as static files| Static["Static showcase<br/>site/"]
+
+    Dash --> Docker["Docker / Compose"]
+    Dash --> Cloud["Streamlit Community Cloud"]
+    Dash --> PaaS["Render · Railway · Procfile"]
+    Static --> Vercel["Vercel"]
+```
+
+The dashed arrow is doing real work, not just decoration: `site/` never imports Python at request time, which is *why* it can run on Vercel while the dashboard can't (see § Vercel below). Jump to: [Docker](#docker) · [Streamlit Community Cloud](#streamlit-community-cloud) · [Other platforms](#other-platforms-render-railway-flyio-heroku-style-buildpacks-cloud-run-ecs-) · [Vercel](#vercel) · [CI](#ci) · [Using this as a library](#using-this-as-a-library-instead-of-deploying-the-dashboard).
 
 ### Docker
 
@@ -302,6 +323,10 @@ Both respect `$PORT` if the platform injects one (Render/Railway/Cloud Run conve
 **Not for the interactive dashboard** — Vercel's deployment model is serverless functions (stateless, ephemeral, short execution windows) and static hosting; Streamlit needs a persistent server process with WebSocket support for its reactivity (`st.session_state`, live re-runs on interaction). This is a real architectural mismatch, not a missing config file — confirmed against the Streamlit community's own guidance while building this (their forum's own wording: Vercel "cannot serve Streamlit apps"), not assumed. A `vercel.json` that pretends otherwise would deploy something that looks fine until the first interaction breaks it.
 
 What Vercel *is* genuinely a good fit for: `site/` is a static, zero-build results showcase — the same charts as this README, real output, no server-side Python at request time. Root Directory = `site`, framework preset "Other," deploy. Full instructions and a pre-deploy checklist are in `site/README.md`. It links back to this section for the actual interactive tool rather than trying to replace it.
+
+<p align="center"><img src="docs/images/site_preview.png" width="640" alt="Screenshot of the static site/ showcase: header, banner, and the same static-vs-interactive disclosure this section makes in prose"></p>
+
+<sub>Screenshot, not a mockup — `docs/screenshot_site.py` renders the actual checked-in `site/index.html`. Requires `wkhtmltoimage` (a system binary, not a pip package) locally if you want to regenerate it; not part of any deploy path.</sub>
 
 ### What happens with zero manual setup
 
