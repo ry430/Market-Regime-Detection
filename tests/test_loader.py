@@ -83,6 +83,23 @@ def test_timestamp_column_aliases_recognized(tmp_path, alias):
     assert len(result) == len(df)
 
 
+def test_combines_separate_date_and_time_columns(tmp_path):
+    df = _basic_ohlcv_df(n=3)
+    df = df.rename(columns={"timestamp": "Date"})
+    df["Date"] = df["Date"].dt.strftime("%Y%m%d")
+    df["Time"] = ["093000", "093100", "093200"]
+    path = _write_csv(tmp_path, "date_time.csv", df)
+
+    result = load_ohlcv(path)
+
+    assert result.index.tolist() == list(pd.to_datetime([
+        "2024-01-02 09:30:00",
+        "2024-01-03 09:31:00",
+        "2024-01-04 09:32:00",
+    ]))
+    assert list(result.columns) == ["open", "high", "low", "close", "volume"]
+
+
 def test_extra_columns_are_dropped(tmp_path):
     """Real-world OHLCV exports often carry an 'adj_close' column, and this
     project's own synthetic generator adds a demo-only 'true_regime' column

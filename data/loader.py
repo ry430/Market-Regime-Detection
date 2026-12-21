@@ -3,6 +3,7 @@ data/loader.py
 
 OHLCV ingestion. Standardizes any reasonably-shaped OHLCV CSV to a canonical
 DataFrame indexed by timestamp with columns: open, high, low, close, volume.
+Exports with separate Date and Time fields are combined into the timestamp.
 
 This module is deliberately data-source-agnostic (spec §6.1) -- it doesn't
 know or care whether the CSV came from a real market-data vendor or a
@@ -30,6 +31,31 @@ _COLUMN_ALIASES = {
 
 def _normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
     df = df.rename(columns=lambda c: c.strip().lower().replace(" ", "_"))
+    if "date" in df.columns and "time" in df.columns:
+        date_text = df["date"].astype(str).str.strip()
+        if date_text.str.fullmatch(r"\d{8}").all():
+            dates = pd.to_datetime(date_text, format="%Y%m%d")
+        else:
+            dates = pd.to_datetime(date_text)
+
+        time_text = df["time"].astype(str).str.strip()
+        if time_text.str.fullmatch(r"\d{1,6}").all():
+            time_text = time_text.str.zfill(6)
+            time_delta = pd.to_timedelta(
+                time_text.str.slice(0, 2) + " hours "
+                + time_text.str.slice(2, 4) + " minutes "
+                + time_text.str.slice(4, 6) + " seconds"
+            )
+        else:
+            time_delta = pd.to_timedelta(time_text)
+
+        if dates.isna().any() or time_delta.isna().any():
+            raise ValueError("Date and Time columns must not contain missing values.")
+
+        df["timestamp"] = dates + time_delta
+        df = df.drop(columns=["date", "time"])
+        return df
+
     df = df.rename(columns=lambda c: _COLUMN_ALIASES.get(c, c))
     return df
 

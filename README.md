@@ -72,6 +72,28 @@ This project was built in a sandboxed environment with no network access to a re
 
 The synthetic generator also writes a `true_regime` ground-truth column, used only by `examples/run_regime_detection_demo.py` and `docs/generate_readme_visuals.py` as a bonus sanity check (`data/loader.py` never reads it — real data won't have it).
 
+### Analyze your own OHLCV CSV
+
+Use the CSV runner to fit HMM, GMM, and K-Means models and create a self-contained HTML report with interactive charts, per-bar states/probabilities, model summaries, and pairwise agreement CSVs:
+
+```bash
+python examples/analyze_ohlcv_csv.py --input path/to/ohlcv.csv
+```
+
+The runner accepts either a single timestamp column (`timestamp`, `datetime`, or `date`) or separate `Date` and `Time` columns, plus `open`, `high`, `low`, `close`, and `volume` (case-insensitive). Extra columns are ignored. For a large minute-bar file, choose a reproducible random block of consecutive source dates to keep memory use and run time bounded:
+
+```bash
+python examples/analyze_ohlcv_csv.py \
+  --input path/to/NQ.csv \
+  --sample-days 4 \
+  --seed 20261221 \
+  --output-dir outputs/nq_1m_report
+```
+
+With `--sample-days`, the CSV is scanned in chunks and only the selected dates are loaded. The HTML report and CSV artifacts are written to `--output-dir` (default: `outputs/csv_analysis/`). Serve that directory with any static file server or open `index.html` directly; Plotly is embedded, so the charts do not need a network connection. The default rolling feature window is 20 bars; volatility is not annualized when the median bar spacing is intraday. Models use 4 regimes by default, a fixed seed, up to 300 HMM EM iterations, and 3 HMM restarts to keep ad-hoc runs bounded.
+
+The report is descriptive, not a held-out forecast test or trading signal. For short samples, regime assignments can be unstable; HMM posteriors are smoothed over the analyzed sequence and are not causal live probabilities. Do not commit proprietary or licensed market data to the repository; the runner reads it from a local path.
+
 ## Results at a glance
 
 Three classifiers, fit on the **same** feature matrix, the **same** day. They don't converge on the same picture:
@@ -167,7 +189,8 @@ regime_detection/
 ├── tests/                         # see Testing
 ├── examples/
 │   ├── generate_synthetic_data.py
-│   └── run_regime_detection_demo.py
+│   ├── run_regime_detection_demo.py
+│   └── analyze_ohlcv_csv.py       # fit models and generate a standalone report from a local CSV
 ├── site/                        # static results showcase for Vercel (see Deployment § Vercel)
 │   ├── index.html                # self-contained, no build step, no JS framework
 │   ├── styles.css

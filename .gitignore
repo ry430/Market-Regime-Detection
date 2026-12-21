@@ -21,6 +21,11 @@
 # this file -- the reasoning above is specific to small, synthetic demo data
 # checked in for reproducibility, not a place to commit real datasets.
 
+data/real/
+data/*_real_*.csv
+outputs/nq_*/
+outputs/dashboard_nq_full.png
+
 __pycache__/
 *.py[cod]
 *.egg-info/
